@@ -1,0 +1,14 @@
+{
+  "name": "quanyouliao",
+  "private": true,
+  "packageManager": "pnpm@11.19.0",
+  "scripts": {
+    "dev:h5": "pnpm --filter @quanyouliao/user-h5 dev:h5",
+    "build:h5": "pnpm --filter @quanyouliao/user-h5 build:h5",
+    "lint:h5": "pnpm --filter @quanyouliao/user-h5 lint",
+    "dev:admin": "pnpm --dir apps/admin-web dev:antd",
+    "build:admin": "pnpm --dir apps/admin-web build:antd",
+    "dev:api": "dotnet run --project services/api/src/QuanYouLiao.Api",
+    "test:api": "dotnet test services/api/QuanYouLiao.slnx"
+  }
+}

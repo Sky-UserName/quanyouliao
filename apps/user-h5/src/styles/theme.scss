@@ -1,0 +1,44 @@
+:root {
+  --red: #bf2f2b;
+  --red-deep: #8e1e25;
+  --red-soft: #f8ded2;
+  --gold: #d79a26;
+  --gold-bright: #f6c94c;
+  --gold-pale: #fff2c5;
+  --ink: #3f2020;
+  --muted: #99716b;
+  --paper: #fffdf6;
+  --line: rgba(191, 47, 43, .12);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #fff8e7; color: var(--ink); font-family: "PingFang SC", "Microsoft YaHei", sans-serif; }
+button, input { font: inherit; }
+button { border: 0; }
+page { background: #fff8e7; }
+
+.app-page { min-height: 100vh; padding-bottom: 176rpx; background-color: #fff8e7; background-image: linear-gradient(180deg, rgba(255,244,207,.86) 0, rgba(255,248,231,.9) 42%, rgba(255,253,246,.96) 100%), url('/static/fortune/backgrounds/global-pattern.webp'); background-size: 100% 100%, 560rpx 560rpx; }
+.safe-top { padding-top: calc(var(--status-bar-height) + 20rpx); }
+.container { padding: 0 30rpx; }
+.topbar { display: flex; align-items: center; justify-content: space-between; padding: 26rpx 30rpx 16rpx; }
+.brand { font-size: 40rpx; color: var(--red); font-weight: 900; letter-spacing: 4rpx; text-shadow: 1px 1px 0 var(--gold-bright); }
+.eyebrow { color: var(--gold); font-size: 23rpx; font-weight: 700; letter-spacing: 2rpx; }
+.page-title { font-size: 46rpx; font-weight: 900; color: var(--red-deep); margin: 8rpx 0 24rpx; }
+.section-title { font-size: 32rpx; font-weight: 900; color: var(--red-deep); }
+.muted { color: var(--muted); font-size: 24rpx; }
+.card { background: rgba(255,255,255,.96); border: 1px solid rgba(215,154,38,.2); border-radius: 24rpx; box-shadow: 0 10rpx 28rpx rgba(146, 55, 30, .08); }
+.gold-card { background: linear-gradient(135deg, #f6cb60, #e6a42e); color: var(--red-deep); border-radius: 24rpx; box-shadow: 0 10rpx 24rpx rgba(175, 99, 20, .2); }
+.btn { display: flex; align-items: center; justify-content: center; min-height: 84rpx; border-radius: 18rpx; font-weight: 900; }
+.btn-primary { background: linear-gradient(135deg, #cf3b31, #a51e28); color: #ffe8a8; box-shadow: 0 10rpx 18rpx rgba(166, 32, 39, .22); }
+.btn-gold { background: linear-gradient(135deg, #f7cf61, #d89a27); color: var(--red-deep); }
+.btn-plain { background: var(--red-soft); color: var(--red); }
+.pill { display: inline-flex; align-items: center; padding: 8rpx 18rpx; border-radius: 999rpx; font-size: 22rpx; background: var(--gold-pale); color: var(--red); }
+.pill.active { background: var(--red); color: #ffe8a8; }
+.input { width: 100%; height: 84rpx; padding: 0 24rpx; border: 2rpx solid rgba(191,47,43,.3); border-radius: 16rpx; background: #fffdf8; color: var(--ink); }
+.empty { text-align: center; padding: 100rpx 20rpx; color: var(--muted); }
+.decor-coin { position: absolute; width: 110rpx; height: 110rpx; opacity: .22; border: 12rpx solid var(--gold); border-radius: 50%; box-shadow: inset 0 0 0 4rpx rgba(255,255,255,.5); pointer-events: none; }
+.bottom-space { height: 30rpx; }
+
+@media (min-width: 700px) {
+  .app-page { max-width: 780px; margin: 0 auto; min-height: 100vh; }
+}
