@@ -5,8 +5,8 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "docs/design/generated/fortune-icons-sheet-v1-alpha.png"
-SPRITE = ROOT / "apps/user-h5/src/static/fortune/sprites/fortune-icons-sheet-v1.png"
-ICON_DIR = ROOT / "apps/user-h5/src/static/fortune/icons"
+SPRITE = ROOT / "apps/uni-user-H5/static/fortune/sprites/fortune-icons-sheet-v1.png"
+ICON_DIR = ROOT / "apps/uni-user-H5/static/fortune/icons"
 
 NAMES = [
     "home-active",

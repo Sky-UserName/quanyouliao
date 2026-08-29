@@ -4,7 +4,7 @@
 
 ```text
 apps/
-  user-h5/                 uni-app Vue 3 JavaScript 用户端（唯一 H5 应用）
+  uni-user-H5/             HBuilderX uni-app Vue 3 JavaScript 用户端（唯一 H5 应用）
   admin-web/               官方 Vben Admin 5 工作区（TypeScript，独立 pnpm 工作区）
 packages/
   api-client-js/           H5 使用的 JavaScript API 客户端
@@ -19,7 +19,7 @@ tools/design/              设计效果图生成脚本
 
 ## 边界规则
 
-- `apps/user-h5` 只允许 JavaScript 和 Vue SFC：禁止新增 `.ts`、`.tsx`、`lang="ts"` 和 TypeScript 构建配置。
+- `apps/uni-user-H5` 是 HBuilderX 标准工程，源码直接位于工程根目录，只允许 JavaScript 和 Vue SFC：禁止新增 `.ts`、`.tsx`、`lang="ts"` 和 TypeScript 构建配置。
 - `apps/admin-web` 是官方 Vben Admin 5 的完整工作区，保留其 TypeScript、路由、权限、表格、表单和多标签页能力。不要把它加入根目录 workspace，也不要删除 `.git-source`。
 - `services/api` 是单进程模块化单体。模块入口位于 `Modules/*/*Endpoints.cs`，跨模块共享实体和基础设施需先评估边界，不要把业务逻辑堆进 `Program.cs`。
 - 金额统一使用 `decimal(18,2)`，时间统一使用 UTC；支付流水号和回调流水号必须唯一。
@@ -30,7 +30,7 @@ tools/design/              设计效果图生成脚本
 - 根目录 `package.json`：H5、管理端、API 的统一快捷脚本。
 - `services/api/QuanYouLiao.slnx`：API 和测试解决方案。
 - `apps/admin-web/package.json`：官方后台工作区的原生命令。
-- `apps/user-h5/package.json`：uni-app H5 构建和 lint。
+- `apps/uni-user-H5/package.json`：uni-app H5 命令行构建和 lint；也可用 HBuilderX 直接打开该目录运行。
 
 ## 后端模块
 

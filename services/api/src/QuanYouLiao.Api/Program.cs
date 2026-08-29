@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using QuanYouLiao.Api.Infrastructure;
@@ -15,6 +16,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 builder.Services.AddHttpClient();
+builder.Services.AddDataProtection().SetApplicationName("QuanYouLiao");
+builder.Services.AddSingleton<ChannelConfigurationProtector>();
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy => policy
@@ -88,7 +91,8 @@ app.MapAdminEndpoints();
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    await SeedData.InitializeAsync(db);
+    var channelConfigurationProtector = scope.ServiceProvider.GetRequiredService<ChannelConfigurationProtector>();
+    await SeedData.InitializeAsync(db, channelConfigurationProtector);
 }
 
 app.Run();

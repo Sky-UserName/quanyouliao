@@ -16,7 +16,7 @@ namespace QuanYouLiao.Api.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.11")
+                .HasAnnotation("ProductVersion", "10.0.9")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
             modelBuilder.Entity("QuanYouLiao.Api.Domain.AdminUser", b =>
@@ -193,6 +193,14 @@ namespace QuanYouLiao.Api.Infrastructure.Migrations
                     b.Property<int>("PurchaseCount")
                         .HasColumnType("int");
 
+                    b.Property<string>("PurchaseGuide")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("PurchaseNotice")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
                     b.Property<string>("Slug")
                         .IsRequired()
                         .HasColumnType("varchar(255)");
@@ -296,6 +304,88 @@ namespace QuanYouLiao.Api.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Banners");
+                });
+
+            modelBuilder.Entity("QuanYouLiao.Api.Domain.ChannelConfiguration", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("ChannelConfigurations");
+                });
+
+            modelBuilder.Entity("QuanYouLiao.Api.Domain.ChannelConfigurationItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("ChannelConfigurationId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("IsRequired")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("IsSecret")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChannelConfigurationId", "Key")
+                        .IsUnique();
+
+                    b.ToTable("ChannelConfigurationItems");
                 });
 
             modelBuilder.Entity("QuanYouLiao.Api.Domain.CommissionLedger", b =>
@@ -1008,6 +1098,49 @@ namespace QuanYouLiao.Api.Infrastructure.Migrations
                     b.ToTable("WalletTransactions");
                 });
 
+            modelBuilder.Entity("QuanYouLiao.Api.Domain.WithdrawalProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("AlipayAccount")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("AlipayQrCodeUrl")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("AlipayRealName")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("WechatQrCodeUrl")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("WechatRealName")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("WithdrawalProfiles");
+                });
+
             modelBuilder.Entity("QuanYouLiao.Api.Domain.WithdrawalRequest", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1026,6 +1159,14 @@ namespace QuanYouLiao.Api.Infrastructure.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.Property<string>("Method")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("QrCodeUrlSnapshot")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("RealNameSnapshot")
                         .IsRequired()
                         .HasColumnType("longtext");
 

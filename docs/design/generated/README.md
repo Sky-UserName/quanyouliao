@@ -10,12 +10,12 @@
 - `fortune-header-v2.png`：个人中心、推广中心、登录页可复用的红金顶部背景。
 - `nav-texture-v1.png`：底部导航栏的低对比红金纹理。
 
-运行时使用的压缩版本在 `apps/user-h5/src/static/fortune/backgrounds`。
+运行时使用的压缩版本在 `apps/uni-user-H5/static/fortune/backgrounds`。
 
 ## 图标图集
 
 - `fortune-icons-sheet-v1.png`：原始 4×4 图标图集。
 - `fortune-icons-sheet-v1-alpha.png`：去除底色后的图集。
-- 运行时裁切图标在 `apps/user-h5/src/static/fortune/icons`。
+- 运行时裁切图标在 `apps/uni-user-H5/static/fortune/icons`。
 
 图集排列：第一行是底部导航选中态，第二行是未选中态，第三行是钱包/订单/已购/客服，第四行是元宝/铜钱/福袋/锁。

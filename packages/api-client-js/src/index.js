@@ -30,6 +30,32 @@ export function createApiClient(options = {}) {
     return payload
   }
 
+  async function upload(path, filePath) {
+    const token = getAccessToken()
+    if (typeof uni !== 'undefined' && typeof uni.uploadFile === 'function') {
+      return await new Promise((resolve, reject) => {
+        uni.uploadFile({
+          url: `${baseUrl}${path}`,
+          filePath,
+          name: 'file',
+          header: token ? { Authorization: `Bearer ${token}` } : {},
+          success: result => {
+            try {
+              const payload = JSON.parse(result.data)
+              if (result.statusCode >= 200 && result.statusCode < 300) resolve(payload)
+              else reject(new Error(payload?.message || '上传失败'))
+            } catch { reject(new Error('上传响应格式不正确')) }
+          },
+          fail: error => reject(new Error(error?.errMsg || '上传失败'))
+        })
+      })
+    }
+    const form = new FormData()
+    const blob = await (await fetch(filePath)).blob()
+    form.append('file', blob, 'qr-code.png')
+    return request(path, { method: 'POST', body: form })
+  }
+
   function queryString(params) {
     const entries = Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== '')
     return new URLSearchParams(entries).toString()
@@ -69,6 +95,8 @@ export function createApiClient(options = {}) {
       invites: () => request('/promotion/invites'),
       commissions: () => request('/promotion/commissions'),
       withdrawals: () => request('/promotion/withdrawals'),
+      withdrawalProfile: () => request('/promotion/withdrawal-profile'),
+      uploadQrCode: (filePath) => upload('/promotion/uploads/qr-code', filePath),
       createWithdrawal: (data) => request('/promotion/withdrawals', { method: 'POST', body: JSON.stringify(data) })
     },
     operations: {

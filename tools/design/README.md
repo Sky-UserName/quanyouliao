@@ -8,4 +8,4 @@ python tools/design/render_red_gold_concepts.py
 
 输出写入 `docs/design/concepts`，不会再在根目录创建临时 `output` 文件夹。
 
-`crop_fortune_icons.py` 会把生成的 4×4 图集去底色并裁切成 `apps/user-h5/src/static/fortune/icons` 下的 128×128 WebP 图标。
+`crop_fortune_icons.py` 会把生成的 4×4 图集去底色并裁切成 `apps/uni-user-H5/static/fortune/icons` 下的 128×128 WebP 图标。

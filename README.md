@@ -22,6 +22,8 @@ pnpm run dev:admin
 
 默认地址：API `http://localhost:5080`，OpenAPI `http://localhost:5080/openapi/v1.json`，H5 `http://localhost:5173`，管理端 `http://localhost:5666`。
 
+用户端工程位于 `apps/uni-user-H5`，可直接用 HBuilderX 打开该目录运行；命令行开发和构建仍使用根目录的 `pnpm run dev:h5`、`pnpm run build:h5`。
+
 开发环境默认使用 InMemory 数据库和种子数据；切换 MySQL 前请阅读 [项目进度与待办](docs/PROJECT_STATUS.md) 的环境变量和数据库章节。
 
 ## 常用验证

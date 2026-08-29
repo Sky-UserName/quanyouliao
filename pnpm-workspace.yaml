@@ -1,5 +1,5 @@
 packages:
-  - "apps/user-h5"
+  - "apps/uni-user-H5"
   - "packages/*"
 allowBuilds:
   '@parcel/watcher': true

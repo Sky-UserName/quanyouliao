@@ -1,0 +1,29 @@
+{
+  "pages": [
+    { "path": "pages/home/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/content/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/search/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/article/detail", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/album/detail", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/wallet/topup", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/wallet/transactions", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/profile/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/promotion/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/promotion/withdraw", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/promotion/records", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/promotion/poster", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/promotion/team", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/orders/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/orders/detail", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/purchased/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/service/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/auth/login", "style": { "navigationStyle": "custom" } }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "white",
+    "navigationBarTitleText": "全有料",
+    "navigationBarBackgroundColor": "#bf2f2b",
+    "backgroundColor": "#fff8e7"
+  },
+  "uniIdRouter": {}
+}

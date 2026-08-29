@@ -77,6 +77,8 @@ public sealed class Article : Entity
     public string Summary { get; set; } = string.Empty;
     public string PreviewHtml { get; set; } = string.Empty;
     public string ContentHtml { get; set; } = string.Empty;
+    public string PurchaseGuide { get; set; } = string.Empty;
+    public string PurchaseNotice { get; set; } = string.Empty;
     public decimal Price { get; set; }
     public string Status { get; set; } = "draft";
     public bool IsHot { get; set; }
@@ -215,11 +217,23 @@ public sealed class WithdrawalRequest : Entity
     public Guid UserId { get; set; }
     public decimal Amount { get; set; }
     public string Method { get; set; } = "wechat";
+    public string RealNameSnapshot { get; set; } = string.Empty;
+    public string QrCodeUrlSnapshot { get; set; } = string.Empty;
     public string AccountSnapshot { get; set; } = string.Empty;
     public string Status { get; set; } = "pending";
     public string? ReviewNote { get; set; }
     public Guid? ReviewedByAdminId { get; set; }
     public DateTime? ReviewedAtUtc { get; set; }
+}
+
+public sealed class WithdrawalProfile : Entity
+{
+    public Guid UserId { get; set; }
+    public string WechatRealName { get; set; } = string.Empty;
+    public string WechatQrCodeUrl { get; set; } = string.Empty;
+    public string AlipayRealName { get; set; } = string.Empty;
+    public string AlipayQrCodeUrl { get; set; } = string.Empty;
+    public string AlipayAccount { get; set; } = string.Empty;
 }
 
 public sealed class Announcement : Entity
@@ -263,3 +277,22 @@ public sealed class AuditLog : Entity
     public string IpAddress { get; set; } = string.Empty;
 }
 
+public sealed class ChannelConfiguration : Entity
+{
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public bool IsEnabled { get; set; }
+    public int SortOrder { get; set; }
+}
+
+public sealed class ChannelConfigurationItem : Entity
+{
+    public Guid ChannelConfigurationId { get; set; }
+    public string Key { get; set; } = string.Empty;
+    public string Label { get; set; } = string.Empty;
+    public string Value { get; set; } = string.Empty;
+    public bool IsSecret { get; set; }
+    public bool IsRequired { get; set; }
+    public int SortOrder { get; set; }
+}

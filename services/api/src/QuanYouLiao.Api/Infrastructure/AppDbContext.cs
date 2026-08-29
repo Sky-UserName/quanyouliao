@@ -29,11 +29,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<CommissionSetting> CommissionSettings => Set<CommissionSetting>();
     public DbSet<CommissionLedger> CommissionLedgers => Set<CommissionLedger>();
     public DbSet<WithdrawalRequest> WithdrawalRequests => Set<WithdrawalRequest>();
+    public DbSet<WithdrawalProfile> WithdrawalProfiles => Set<WithdrawalProfile>();
     public DbSet<Announcement> Announcements => Set<Announcement>();
     public DbSet<Banner> Banners => Set<Banner>();
     public DbSet<Faq> Faqs => Set<Faq>();
     public DbSet<CustomerServiceSetting> CustomerServiceSettings => Set<CustomerServiceSetting>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<ChannelConfiguration> ChannelConfigurations => Set<ChannelConfiguration>();
+    public DbSet<ChannelConfigurationItem> ChannelConfigurationItems => Set<ChannelConfigurationItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -56,6 +59,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<PromotionRelation>().HasIndex(x => x.InviteeUserId).IsUnique();
         modelBuilder.Entity<CommissionLedger>().HasIndex(x => new { x.UserId, x.SourceOrderId }).IsUnique();
         modelBuilder.Entity<WithdrawalRequest>().HasIndex(x => x.RequestNo).IsUnique();
+        modelBuilder.Entity<WithdrawalProfile>().HasIndex(x => x.UserId).IsUnique();
+        modelBuilder.Entity<ChannelConfiguration>().HasIndex(x => x.Code).IsUnique();
+        modelBuilder.Entity<ChannelConfigurationItem>().HasIndex(x => new { x.ChannelConfigurationId, x.Key }).IsUnique();
 
         foreach (var property in modelBuilder.Model.GetEntityTypes()
                      .SelectMany(entity => entity.GetProperties())
@@ -66,4 +72,3 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         }
     }
 }
-

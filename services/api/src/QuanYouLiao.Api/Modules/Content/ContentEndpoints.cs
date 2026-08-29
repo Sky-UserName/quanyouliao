@@ -34,7 +34,7 @@ public static class ContentEndpoints
             if (!string.IsNullOrWhiteSpace(keyword))
             {
                 var term = keyword.Trim();
-                query = query.Where(x => x.Title.Contains(term) || x.Summary.Contains(term) || x.AuthorName.Contains(term));
+                query = query.Where(x => x.Title.Contains(term) || x.Summary.Contains(term));
             }
             if (Guid.TryParse(categoryId, out var parsedCategoryId))
             {
@@ -51,8 +51,6 @@ public static class ContentEndpoints
                     x.Id,
                     x.CategoryId,
                     x.Title,
-                    x.AuthorName,
-                    x.AuthorAvatarUrl,
                     x.Summary,
                     x.Price,
                     x.IsHot,
@@ -82,6 +80,20 @@ public static class ContentEndpoints
                     x => x.UserId == userId && x.ProductId == product.Id &&
                          (x.ExpiresAtUtc == null || x.ExpiresAtUtc > DateTime.UtcNow),
                     cancellationToken);
+
+                if (!unlocked)
+                {
+                    var albumIds = db.AlbumArticles.AsNoTracking()
+                        .Where(x => x.ArticleId == article.Id)
+                        .Select(x => x.AlbumId);
+                    var albumProductIds = db.ContentProducts.AsNoTracking()
+                        .Where(x => x.ProductType == "album" && albumIds.Contains(x.ReferenceId))
+                        .Select(x => x.Id);
+                    unlocked = await db.Entitlements.AsNoTracking().AnyAsync(
+                        x => x.UserId == userId && albumProductIds.Contains(x.ProductId) &&
+                             (x.ExpiresAtUtc == null || x.ExpiresAtUtc > DateTime.UtcNow),
+                        cancellationToken);
+                }
             }
 
             return Results.Ok(new
@@ -90,11 +102,11 @@ public static class ContentEndpoints
                 productId = product.Id,
                 article.CategoryId,
                 article.Title,
-                article.AuthorName,
-                article.AuthorAvatarUrl,
                 article.Summary,
                 article.PreviewHtml,
                 contentHtml = unlocked ? article.ContentHtml : null,
+                article.PurchaseGuide,
+                article.PurchaseNotice,
                 article.Price,
                 article.ViewCount,
                 article.PurchaseCount,
@@ -127,11 +139,27 @@ public static class ContentEndpoints
             var articles = await db.Articles.AsNoTracking().Where(x => articleIds.Contains(x.Id))
                 .Select(x => new { x.Id, x.Title, x.Summary, x.Price, x.PublishedAtUtc }).ToListAsync(cancellationToken);
             var userId = context.TryGetUserId();
-            var unlocked = userId.HasValue && await db.Entitlements.AsNoTracking().AnyAsync(
-                x => x.UserId == userId && x.ProductId == product.Id &&
-                     (x.ExpiresAtUtc == null || x.ExpiresAtUtc > DateTime.UtcNow),
-                cancellationToken);
-            return Results.Ok(new { album.Id, productId = product.Id, album.Name, album.Description, album.CoverUrl, album.Price, album.ValidityDays, isUnlocked = unlocked, articles });
+            var entitlement = userId.HasValue
+                ? await db.Entitlements.AsNoTracking()
+                    .Where(x => x.UserId == userId && x.ProductId == product.Id &&
+                                (x.ExpiresAtUtc == null || x.ExpiresAtUtc > DateTime.UtcNow))
+                    .OrderByDescending(x => x.ExpiresAtUtc)
+                    .Select(x => new { x.ExpiresAtUtc })
+                    .FirstOrDefaultAsync(cancellationToken)
+                : null;
+            return Results.Ok(new
+            {
+                album.Id,
+                productId = product.Id,
+                album.Name,
+                album.Description,
+                album.CoverUrl,
+                album.Price,
+                album.ValidityDays,
+                isUnlocked = entitlement is not null,
+                expiresAtUtc = entitlement?.ExpiresAtUtc,
+                articles
+            });
         });
 
         group.MapGet("/purchased", async (HttpContext context, AppDbContext db, CancellationToken cancellationToken) =>

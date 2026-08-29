@@ -8,7 +8,7 @@ public static class SeedData
 {
     public static readonly Guid DemoUserId = Guid.Parse("10000000-0000-0000-0000-000000000001");
 
-    public static async Task InitializeAsync(AppDbContext db)
+    public static async Task InitializeAsync(AppDbContext db, ChannelConfigurationProtector channelConfigurationProtector)
     {
         if (db.Database.IsRelational())
         {
@@ -18,6 +18,8 @@ public static class SeedData
         {
             await db.Database.EnsureCreatedAsync();
         }
+        await EnsureChannelConfigurationsAsync(db, channelConfigurationProtector);
+
         if (await db.Users.AnyAsync())
         {
             return;
@@ -151,6 +153,8 @@ public static class SeedData
             Summary = "结合近期数据与历史走势，整理本期值得关注的结构变化。",
             PreviewHtml = "<p>本期关注中段结构，近期形态呈现稳定变化，建议结合历史战绩阅读。</p>",
             ContentHtml = "<h2>完整内容</h2><p>以下内容为付费用户可见的完整数据解读与历史复盘。</p><table><tr><th>期次</th><th>推荐</th><th>结果</th></tr><tr><td>0813</td><td>1 6 8</td><td>命中</td></tr></table><p class=\"disclaimer\">预测内容仅供参考，请理性参与。</p>",
+            PurchaseGuide = "<p>购买后即可查看本篇完整预测、历史复盘和数据解读。单篇权益长期有效，已购内容可在“我的 - 已购内容”中重复阅读。</p>",
+            PurchaseNotice = "<p>本内容为平台数据整理与趋势分析，仅供娱乐和理性参考，不构成任何投资或中奖保证。请根据自身情况量力而行，确认购买后再继续支付。</p>",
             Price = price,
             Status = "published",
             IsHot = hot,
@@ -161,4 +165,55 @@ public static class SeedData
     }
 
     private static DateTime nowUtc() => DateTime.UtcNow;
+
+    private static async Task EnsureChannelConfigurationsAsync(
+        AppDbContext db,
+        ChannelConfigurationProtector channelConfigurationProtector)
+    {
+        foreach (var definition in ChannelConfigurationCatalog.All)
+        {
+            var configuration = await db.ChannelConfigurations.FirstOrDefaultAsync(x => x.Code == definition.Code);
+            if (configuration is null)
+            {
+                configuration = new ChannelConfiguration
+                {
+                    Code = definition.Code,
+                    Name = definition.Name,
+                    Description = definition.Description,
+                    SortOrder = definition.SortOrder
+                };
+                db.ChannelConfigurations.Add(configuration);
+            }
+            else
+            {
+                configuration.Name = definition.Name;
+                configuration.Description = definition.Description;
+                configuration.SortOrder = definition.SortOrder;
+            }
+
+            var existingItems = await db.ChannelConfigurationItems
+                .Where(x => x.ChannelConfigurationId == configuration.Id)
+                .ToDictionaryAsync(x => x.Key);
+            foreach (var itemDefinition in definition.Items)
+            {
+                if (!existingItems.TryGetValue(itemDefinition.Key, out var item))
+                {
+                    item = new ChannelConfigurationItem
+                    {
+                        ChannelConfigurationId = configuration.Id,
+                        Key = itemDefinition.Key,
+                        Value = channelConfigurationProtector.Encode(itemDefinition.DevelopmentValue, itemDefinition.IsSecret)
+                    };
+                    db.ChannelConfigurationItems.Add(item);
+                }
+
+                item.Label = itemDefinition.Label;
+                item.IsSecret = itemDefinition.IsSecret;
+                item.IsRequired = itemDefinition.IsRequired;
+                item.SortOrder = itemDefinition.SortOrder;
+            }
+        }
+
+        await db.SaveChangesAsync();
+    }
 }

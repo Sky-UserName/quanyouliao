@@ -12,6 +12,127 @@ public static class AdminEndpoints
             .RequireAuthorization(policy => policy.RequireRole("super-admin", "operations"))
             .WithTags("Admin");
 
+        var channelConfigurations = group.MapGroup("/channel-configurations")
+            .RequireAuthorization(policy => policy.RequireRole("super-admin"));
+
+        channelConfigurations.MapGet("/", async (
+            AppDbContext db,
+            ChannelConfigurationProtector protector,
+            CancellationToken cancellationToken) =>
+        {
+            var configurations = await db.ChannelConfigurations.AsNoTracking()
+                .OrderBy(x => x.SortOrder)
+                .ToListAsync(cancellationToken);
+            var configurationIds = configurations.Select(x => x.Id).ToArray();
+            var items = await db.ChannelConfigurationItems.AsNoTracking()
+                .Where(x => configurationIds.Contains(x.ChannelConfigurationId))
+                .OrderBy(x => x.SortOrder)
+                .ToListAsync(cancellationToken);
+
+            return Results.Ok(configurations.Select(configuration => new
+            {
+                configuration.Code,
+                configuration.Name,
+                configuration.Description,
+                configuration.IsEnabled,
+                configuration.UpdatedAtUtc,
+                items = items.Where(x => x.ChannelConfigurationId == configuration.Id).Select(item =>
+                {
+                    var hasValue = protector.HasUsableValue(item);
+                    return new
+                    {
+                        item.Key,
+                        item.Label,
+                        value = item.IsSecret ? string.Empty : item.Value,
+                        item.IsSecret,
+                        item.IsRequired,
+                        hasValue,
+                        maskedValue = item.IsSecret && hasValue ? "••••••••" : string.Empty
+                    };
+                })
+            }));
+        });
+
+        channelConfigurations.MapPut("/{code}", async (
+            string code,
+            SaveChannelConfigurationRequest request,
+            AppDbContext db,
+            ChannelConfigurationProtector protector,
+            CancellationToken cancellationToken) =>
+        {
+            var configuration = await db.ChannelConfigurations.FirstOrDefaultAsync(x => x.Code == code, cancellationToken);
+            if (configuration is null) return Results.NotFound();
+
+            var items = await db.ChannelConfigurationItems
+                .Where(x => x.ChannelConfigurationId == configuration.Id)
+                .ToDictionaryAsync(x => x.Key, cancellationToken);
+            var values = request.Values ?? [];
+            var unknownKeys = values.Keys.Where(key => !items.ContainsKey(key)).ToArray();
+            if (unknownKeys.Length > 0)
+            {
+                return Results.BadRequest(new { message = "包含未知配置项。", keys = unknownKeys });
+            }
+
+            var updatedKeys = new List<string>();
+            foreach (var (key, rawValue) in values)
+            {
+                var item = items[key];
+                if (item.IsSecret && string.IsNullOrWhiteSpace(rawValue)) continue;
+
+                var value = rawValue?.Trim() ?? string.Empty;
+                item.Value = protector.Encode(value, item.IsSecret);
+                item.UpdatedAtUtc = DateTime.UtcNow;
+                updatedKeys.Add(key);
+            }
+
+            configuration.UpdatedAtUtc = DateTime.UtcNow;
+            await SaveAuditAsync(
+                db,
+                "channel-configuration.update",
+                "ChannelConfiguration",
+                configuration.Id,
+                $"{configuration.Code}:{string.Join(',', updatedKeys)}",
+                cancellationToken);
+            return Results.NoContent();
+        });
+
+        channelConfigurations.MapPut("/{code}/status", async (
+            string code,
+            UpdateStatusRequest request,
+            AppDbContext db,
+            ChannelConfigurationProtector protector,
+            CancellationToken cancellationToken) =>
+        {
+            var configuration = await db.ChannelConfigurations.FirstOrDefaultAsync(x => x.Code == code, cancellationToken);
+            if (configuration is null) return Results.NotFound();
+
+            if (request.Enabled)
+            {
+                var items = await db.ChannelConfigurationItems
+                    .Where(x => x.ChannelConfigurationId == configuration.Id)
+                    .ToListAsync(cancellationToken);
+                var missingFields = items
+                    .Where(x => x.IsRequired && !protector.HasUsableValue(x))
+                    .Select(x => x.Label)
+                    .ToArray();
+                if (missingFields.Length > 0)
+                {
+                    return Results.BadRequest(new { message = "请先完成必填配置。", missingFields });
+                }
+            }
+
+            configuration.IsEnabled = request.Enabled;
+            configuration.UpdatedAtUtc = DateTime.UtcNow;
+            await SaveAuditAsync(
+                db,
+                request.Enabled ? "channel-configuration.enable" : "channel-configuration.disable",
+                "ChannelConfiguration",
+                configuration.Id,
+                configuration.Code,
+                cancellationToken);
+            return Results.NoContent();
+        });
+
         group.MapGet("/dashboard", async (AppDbContext db, CancellationToken cancellationToken) =>
         {
             var today = DateTime.UtcNow.Date;
@@ -71,7 +192,7 @@ public static class AdminEndpoints
             if (!string.IsNullOrWhiteSpace(keyword)) query = query.Where(x => x.Title.Contains(keyword));
             if (!string.IsNullOrWhiteSpace(status)) query = query.Where(x => x.Status == status);
             var rows = await query.OrderByDescending(x => x.CreatedAtUtc)
-                .Select(x => new { x.Id, x.CategoryId, x.Title, x.AuthorName, x.Price, x.Status, x.IsHot, x.ViewCount, x.PurchaseCount, x.PublishedAtUtc })
+                .Select(x => new { x.Id, x.CategoryId, x.Title, x.Slug, x.Summary, x.PreviewHtml, x.ContentHtml, x.PurchaseGuide, x.PurchaseNotice, x.Price, x.Status, x.IsHot, x.ViewCount, x.PurchaseCount, x.PublishedAtUtc, x.CreatedAtUtc, x.UpdatedAtUtc })
                 .ToListAsync(cancellationToken);
             return Results.Ok(rows);
         });
@@ -155,8 +276,10 @@ public static class AdminEndpoints
         {
             var item = await db.WithdrawalRequests.FindAsync([id], cancellationToken);
             if (item is null) return Results.NotFound();
-            if (item.Status != "pending") return Results.Conflict(new { message = "该申请已处理。" });
             if (request.Status is not ("approved" or "rejected" or "paid")) return Results.BadRequest(new { message = "状态不正确。" });
+            if (item.Status == "pending" && request.Status == "paid") return Results.Conflict(new { message = "请先审核通过后再标记已打款。" });
+            if (item.Status != "pending" && !(item.Status == "approved" && request.Status == "paid"))
+                return Results.Conflict(new { message = "该申请已处理。" });
 
             item.Status = request.Status;
             item.ReviewNote = request.Note;
@@ -248,11 +371,15 @@ public static class AdminEndpoints
         item.CategoryId = request.CategoryId;
         item.Title = request.Title.Trim();
         item.Slug = request.Slug.Trim();
-        item.AuthorName = request.AuthorName.Trim();
-        item.AuthorAvatarUrl = request.AuthorAvatarUrl ?? string.Empty;
+        item.AuthorName = "全有料平台";
+        item.AuthorAvatarUrl = string.Empty;
         item.Summary = request.Summary;
         item.PreviewHtml = request.PreviewHtml;
         item.ContentHtml = request.ContentHtml;
+        item.PurchaseGuide = request.PurchaseGuide ?? string.Empty;
+        item.PurchaseNotice = string.IsNullOrWhiteSpace(request.PurchaseNotice)
+            ? "<p>本内容仅供理性参考，不构成任何保证。请确认内容价值后再继续支付。</p>"
+            : request.PurchaseNotice;
         item.Price = request.Price;
         item.Status = request.Status;
         item.IsHot = request.IsHot;
@@ -268,7 +395,7 @@ public static class AdminEndpoints
 
     public sealed record UpdateStatusRequest(bool Enabled);
     public sealed record CategoryRequest(string Name, string Slug, int SortOrder);
-    public sealed record ArticleRequest(Guid CategoryId, string Title, string Slug, string AuthorName, string? AuthorAvatarUrl, string Summary, string PreviewHtml, string ContentHtml, decimal Price, string Status, bool IsHot);
+    public sealed record ArticleRequest(Guid CategoryId, string Title, string Slug, string Summary, string PreviewHtml, string ContentHtml, string? PurchaseGuide, string? PurchaseNotice, decimal Price, string Status, bool IsHot);
     public sealed record AlbumRequest(string Name, string Description, string? CoverUrl, decimal Price, int ValidityDays, string Status, Guid[] ArticleIds);
     public sealed record ReviewWithdrawalRequest(string Status, string? Note);
     public sealed record CommissionSettingRequest(decimal Rate, decimal MinimumWithdrawalAmount);
@@ -276,4 +403,5 @@ public static class AdminEndpoints
     public sealed record BannerRequest(string Title, string ImageUrl, string LinkUrl, int SortOrder);
     public sealed record FaqRequest(string Question, string Answer, int SortOrder);
     public sealed record CustomerServiceRequest(string WeChatId, string QrCodeUrl, string ServiceHours);
+    public sealed record SaveChannelConfigurationRequest(Dictionary<string, string?>? Values);
 }

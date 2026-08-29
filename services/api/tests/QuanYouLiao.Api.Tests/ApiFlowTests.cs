@@ -40,6 +40,41 @@ public sealed class ApiFlowTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task Paid_album_unlocks_its_articles_until_the_album_expires()
+    {
+        var albums = await client.GetFromJsonAsync<JsonArray>("/api/v1/content/albums");
+        var albumId = albums![0]!["id"]!.GetValue<Guid>();
+        var lockedAlbum = await client.GetFromJsonAsync<JsonObject>($"/api/v1/content/albums/{albumId}");
+        var articleId = lockedAlbum!["articles"]!.AsArray()
+            .Select(x => x!.AsObject())
+            .First(x => x["price"]!.GetValue<decimal>() > 0)["id"]!.GetValue<Guid>();
+
+        await LoginAsync();
+        var lockedArticle = await client.GetFromJsonAsync<JsonObject>($"/api/v1/content/articles/{articleId}");
+        lockedArticle!["isUnlocked"]!.GetValue<bool>().Should().BeFalse();
+
+        var orderResponse = await client.PostAsJsonAsync("/api/v1/orders", new
+        {
+            productId = lockedAlbum["productId"]!.GetValue<Guid>(),
+            paymentMethod = "wechat"
+        });
+        orderResponse.EnsureSuccessStatusCode();
+        var order = await orderResponse.Content.ReadFromJsonAsync<JsonObject>();
+        var orderNo = order!["orderNo"]!.GetValue<string>();
+
+        (await client.PostAsJsonAsync($"/api/v1/orders/{orderNo}/pay", new { paymentMethod = "wechat" })).EnsureSuccessStatusCode();
+        (await client.GetAsync($"/api/v1/payments/dev/complete/{orderNo}")).EnsureSuccessStatusCode();
+
+        var unlockedAlbum = await client.GetFromJsonAsync<JsonObject>($"/api/v1/content/albums/{albumId}");
+        unlockedAlbum!["isUnlocked"]!.GetValue<bool>().Should().BeTrue();
+        unlockedAlbum["expiresAtUtc"].Should().NotBeNull();
+
+        var unlockedArticle = await client.GetFromJsonAsync<JsonObject>($"/api/v1/content/articles/{articleId}");
+        unlockedArticle!["isUnlocked"]!.GetValue<bool>().Should().BeTrue();
+        unlockedArticle["contentHtml"]!.GetValue<string>().Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
     public async Task Duplicate_payment_callback_credits_wallet_only_once()
     {
         await LoginAsync();
@@ -60,6 +95,110 @@ public sealed class ApiFlowTests : IClassFixture<WebApplicationFactory<Program>>
         after!["balance"]!.GetValue<decimal>().Should().Be(before!["balance"]!.GetValue<decimal>() + 50m);
     }
 
+    [Fact]
+    public async Task Channel_configuration_masks_secrets_preserves_blank_secret_and_validates_enable()
+    {
+        await AdminLoginAsync();
+
+        var initial = await client.GetFromJsonAsync<JsonArray>("/api/v1/admin/channel-configurations");
+        var wechatOAuth = initial!.Select(x => x!.AsObject())
+            .First(x => x["code"]!.GetValue<string>() == "wechat-oauth");
+        var secret = wechatOAuth["items"]!.AsArray().Select(x => x!.AsObject())
+            .First(x => x["key"]!.GetValue<string>() == "appSecret");
+        secret["value"]!.GetValue<string>().Should().BeEmpty();
+        secret["hasValue"]!.GetValue<bool>().Should().BeTrue();
+        secret["maskedValue"]!.GetValue<string>().Should().NotBeNullOrWhiteSpace();
+
+        var incomplete = await client.PutAsJsonAsync("/api/v1/admin/channel-configurations/wechat-oauth", new
+        {
+            values = new { appId = "", appSecret = "", redirectUri = "" }
+        });
+        incomplete.EnsureSuccessStatusCode();
+
+        var rejected = await client.PutAsJsonAsync("/api/v1/admin/channel-configurations/wechat-oauth/status", new { enabled = true });
+        rejected.StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+        var rejectedBody = await rejected.Content.ReadFromJsonAsync<JsonObject>();
+        rejectedBody!["missingFields"]!.AsArray().Select(x => x!.GetValue<string>())
+            .Should().Contain(["AppID", "授权回调地址"]);
+
+        var completed = await client.PutAsJsonAsync("/api/v1/admin/channel-configurations/wechat-oauth", new
+        {
+            values = new
+            {
+                appId = "configured-wechat-app-id",
+                appSecret = "",
+                redirectUri = "https://example.test/api/v1/auth/wechat/callback"
+            }
+        });
+        completed.EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync("/api/v1/admin/channel-configurations/wechat-oauth/status", new { enabled = true }))
+            .EnsureSuccessStatusCode();
+
+        var updated = await client.GetFromJsonAsync<JsonArray>("/api/v1/admin/channel-configurations");
+        var updatedSecret = updated!.Select(x => x!.AsObject())
+            .First(x => x["code"]!.GetValue<string>() == "wechat-oauth")["items"]!.AsArray()
+            .Select(x => x!.AsObject()).First(x => x["key"]!.GetValue<string>() == "appSecret");
+        updatedSecret["value"]!.GetValue<string>().Should().BeEmpty();
+        updatedSecret["hasValue"]!.GetValue<bool>().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Admin_can_configure_article_purchase_guide_and_notice()
+    {
+        await AdminLoginAsync();
+        var articles = await client.GetFromJsonAsync<JsonArray>("/api/v1/admin/articles");
+        var article = articles![0]!.AsObject();
+        var articleId = article["id"]!.GetValue<Guid>();
+
+        var response = await client.PutAsJsonAsync($"/api/v1/admin/articles/{articleId}", new
+        {
+            categoryId = article["categoryId"]!.GetValue<Guid>(),
+            title = article["title"]!.GetValue<string>(),
+            slug = article["slug"]!.GetValue<string>(),
+            summary = article["summary"]!.GetValue<string>(),
+            previewHtml = article["previewHtml"]!.GetValue<string>(),
+            contentHtml = article["contentHtml"]!.GetValue<string>(),
+            purchaseGuide = "<p>测试购买指南</p>",
+            purchaseNotice = "<p>测试购买须知</p>",
+            price = article["price"]!.GetValue<decimal>(),
+            status = article["status"]!.GetValue<string>(),
+            isHot = article["isHot"]!.GetValue<bool>()
+        });
+        response.StatusCode.Should().Be(System.Net.HttpStatusCode.NoContent);
+
+        var publicArticle = await client.GetFromJsonAsync<JsonObject>($"/api/v1/content/articles/{articleId}");
+        publicArticle!["purchaseGuide"]!.GetValue<string>().Should().Be("<p>测试购买指南</p>");
+        publicArticle["purchaseNotice"]!.GetValue<string>().Should().Be("<p>测试购买须知</p>");
+    }
+
+    [Fact]
+    public async Task Withdrawal_profile_and_qr_upload_endpoints_are_available()
+    {
+        await LoginAsync();
+        var profile = await client.GetFromJsonAsync<JsonObject>("/api/v1/promotion/withdrawal-profile");
+        profile!["wechat"]!["realName"]!.GetValue<string>().Should().BeEmpty();
+        profile["alipay"]!["account"]!.GetValue<string>().Should().BeEmpty();
+
+        using var form = new MultipartFormDataContent();
+        using var content = new ByteArrayContent([1, 2, 3]);
+        content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        form.Add(content, "file", "qr-code.png");
+        var upload = await client.PostAsync("/api/v1/promotion/uploads/qr-code", form);
+        upload.EnsureSuccessStatusCode();
+        var uploaded = await upload.Content.ReadFromJsonAsync<JsonObject>();
+        uploaded!["url"]!.GetValue<string>().Should().Contain("/uploads/withdrawal/");
+
+        var invalidMethod = await client.PostAsJsonAsync("/api/v1/promotion/withdrawals", new
+        {
+            amount = 100m,
+            method = "bank",
+            realName = "测试用户",
+            qrCodeUrl = uploaded["url"]!.GetValue<string>(),
+            account = ""
+        });
+        invalidMethod.StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+    }
+
     private async Task<JsonObject> FirstPaidArticleAsync()
     {
         var list = await client.GetFromJsonAsync<JsonObject>("/api/v1/content/articles?page=1&pageSize=20");
@@ -69,6 +208,14 @@ public sealed class ApiFlowTests : IClassFixture<WebApplicationFactory<Program>>
     private async Task LoginAsync()
     {
         var response = await client.PostAsJsonAsync("/api/v1/auth/dev-login", new { nickname = $"测试用户-{Guid.NewGuid():N}" });
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadFromJsonAsync<JsonObject>();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body!["accessToken"]!.GetValue<string>());
+    }
+
+    private async Task AdminLoginAsync()
+    {
+        var response = await client.PostAsJsonAsync("/api/v1/admin/auth/login", new { username = "admin", password = "Admin@123" });
         response.EnsureSuccessStatusCode();
         var body = await response.Content.ReadFromJsonAsync<JsonObject>();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body!["accessToken"]!.GetValue<string>());
