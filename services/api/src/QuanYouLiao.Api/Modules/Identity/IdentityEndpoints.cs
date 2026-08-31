@@ -101,10 +101,25 @@ public static class IdentityEndpoints
 
         group.MapPost("/dev-login", async (DevLoginRequest request, AppDbContext db, JwtService jwt, IConfiguration config, CancellationToken cancellationToken) =>
         {
-            var user = await db.Users.FirstAsync(x => x.Id == SeedData.DemoUserId, cancellationToken);
-            if (!string.IsNullOrWhiteSpace(request.Nickname))
+            var inviter = string.IsNullOrWhiteSpace(request.ReferralCode)
+                ? null
+                : await db.Users.FirstOrDefaultAsync(x => x.ReferralCode == request.ReferralCode && x.IsEnabled, cancellationToken);
+            User user;
+            if (inviter is not null)
             {
-                user.Nickname = request.Nickname.Trim();
+                user = new User
+                {
+                    Nickname = string.IsNullOrWhiteSpace(request.Nickname) ? "好运用户" : request.Nickname.Trim(),
+                    ReferralCode = await NewReferralCodeAsync(db, cancellationToken)
+                };
+                db.Users.Add(user);
+                db.WalletAccounts.Add(new WalletAccount { UserId = user.Id });
+                db.PromotionRelations.Add(new PromotionRelation { InviterUserId = inviter.Id, InviteeUserId = user.Id });
+            }
+            else
+            {
+                user = await db.Users.FirstAsync(x => x.Id == SeedData.DemoUserId, cancellationToken);
+                if (!string.IsNullOrWhiteSpace(request.Nickname)) user.Nickname = request.Nickname.Trim();
             }
             var tokens = jwt.CreateUserTokens(user);
             db.RefreshTokens.Add(ToRefreshToken(user.Id, tokens.RefreshToken, config));
@@ -178,7 +193,15 @@ public static class IdentityEndpoints
         };
     }
 
-    public sealed record DevLoginRequest(string? Nickname);
+    private static async Task<string> NewReferralCodeAsync(AppDbContext db, CancellationToken cancellationToken)
+    {
+        string code;
+        do code = $"QL{Random.Shared.Next(100000, 999999)}";
+        while (await db.Users.AnyAsync(x => x.ReferralCode == code, cancellationToken));
+        return code;
+    }
+
+    public sealed record DevLoginRequest(string? Nickname, string? ReferralCode = null);
     public sealed record RefreshRequest(string RefreshToken);
 
     private sealed record WeChatTokenResponse(
@@ -197,7 +220,7 @@ public static class AdminIdentityEndpoints
     {
         var group = app.MapGroup("/api/v1/admin/auth").WithTags("Admin Identity");
 
-        group.MapPost("/login", async (AdminLoginRequest request, AppDbContext db, JwtService jwt, CancellationToken cancellationToken) =>
+        group.MapPost("/login", async (AdminLoginRequest request, AppDbContext db, JwtService jwt, IConfiguration config, CancellationToken cancellationToken) =>
         {
             var admin = await db.AdminUsers.FirstOrDefaultAsync(x => x.Username == request.Username, cancellationToken);
             if (admin is null || !admin.IsEnabled)
@@ -212,38 +235,67 @@ public static class AdminIdentityEndpoints
             }
 
             var tokens = jwt.CreateAdminTokens(admin);
-            return Results.Ok(new
-            {
-                tokens.AccessToken,
-                tokens.RefreshToken,
-                tokens.ExpiresAtUtc,
-                userInfo = tokens.User
-            });
+            db.RefreshTokens.Add(ToRefreshToken(admin.Id, tokens.RefreshToken, config));
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.Ok(new { tokens.AccessToken, tokens.RefreshToken, tokens.ExpiresAtUtc, userInfo = tokens.User });
         });
 
-        group.MapGet("/codes", (HttpContext context) =>
+        group.MapPost("/refresh", async (AdminRefreshRequest request, AppDbContext db, JwtService jwt, IConfiguration config, CancellationToken cancellationToken) =>
         {
-            var role = context.User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? "operations";
-            var codes = role == "super-admin"
-                ? new[] { "*" }
-                : new[] { "content:view", "content:edit", "order:view", "promotion:view", "withdrawal:review" };
-            return Results.Ok(codes);
-        }).RequireAuthorization();
+            var hash = JwtService.HashToken(request.RefreshToken);
+            var stored = await db.RefreshTokens.FirstOrDefaultAsync(x => x.TokenHash == hash && x.RevokedAtUtc == null && x.ExpiresAtUtc > DateTime.UtcNow, cancellationToken);
+            if (stored is null) return Results.Unauthorized();
+            var admin = await db.AdminUsers.FindAsync([stored.UserId], cancellationToken);
+            if (admin is null || !admin.IsEnabled) return Results.Unauthorized();
+            var tokens = jwt.CreateAdminTokens(admin);
+            stored.RevokedAtUtc = DateTime.UtcNow;
+            stored.ReplacedByTokenHash = JwtService.HashToken(tokens.RefreshToken);
+            db.RefreshTokens.Add(ToRefreshToken(admin.Id, tokens.RefreshToken, config));
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.Ok(new { tokens.AccessToken, tokens.RefreshToken, tokens.ExpiresAtUtc, userInfo = tokens.User });
+        });
+
+        group.MapGet("/codes", () => Results.Ok(new[] { "*" })).RequireAuthorization();
 
         group.MapGet("/me", (HttpContext context) =>
         {
             var id = context.RequireUserId();
             var name = context.User.Identity?.Name ?? "管理员";
-            var role = context.User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? "operations";
             return Results.Ok(new
             {
                 id,
-                username = role == "super-admin" ? "admin" : "operator",
+                username = "admin",
                 realName = name,
                 avatar = "",
-                roles = new[] { role },
+                roles = new[] { "super-admin" },
                 homePath = "/dashboard/overview"
             });
+        }).RequireAuthorization();
+
+        group.MapPut("/me", async (UpdateAdminProfileRequest request, HttpContext context, AppDbContext db, CancellationToken cancellationToken) =>
+        {
+            var id = context.RequireUserId();
+            var admin = await db.AdminUsers.FindAsync([id], cancellationToken);
+            if (admin is null) return Results.NotFound();
+            admin.DisplayName = string.IsNullOrWhiteSpace(request.DisplayName) ? admin.DisplayName : request.DisplayName.Trim();
+            admin.UpdatedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.Ok(new { id = admin.Id, username = admin.Username, realName = admin.DisplayName, avatar = "", roles = new[] { "super-admin" }, homePath = "/dashboard/overview" });
+        }).RequireAuthorization();
+
+        group.MapPut("/password", async (ChangePasswordRequest request, HttpContext context, AppDbContext db, CancellationToken cancellationToken) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.OldPassword) || string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 8)
+                return Results.BadRequest(new { message = "密码至少需要 8 位。" });
+            var id = context.RequireUserId();
+            var admin = await db.AdminUsers.FindAsync([id], cancellationToken);
+            if (admin is null) return Results.NotFound();
+            var hasher = new PasswordHasher<AdminUser>();
+            if (hasher.VerifyHashedPassword(admin, admin.PasswordHash, request.OldPassword) == PasswordVerificationResult.Failed)
+                return Results.BadRequest(new { message = "旧密码不正确。" });
+            admin.PasswordHash = hasher.HashPassword(admin, request.NewPassword); admin.UpdatedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.NoContent();
         }).RequireAuthorization();
 
         group.MapPost("/logout", () => Results.NoContent()).RequireAuthorization();
@@ -252,4 +304,14 @@ public static class AdminIdentityEndpoints
     }
 
     public sealed record AdminLoginRequest(string Username, string Password);
+    public sealed record UpdateAdminProfileRequest(string DisplayName);
+    public sealed record ChangePasswordRequest(string OldPassword, string NewPassword);
+    public sealed record AdminRefreshRequest(string RefreshToken);
+
+    private static RefreshToken ToRefreshToken(Guid userId, string token, IConfiguration configuration) => new()
+    {
+        UserId = userId,
+        TokenHash = JwtService.HashToken(token),
+        ExpiresAtUtc = DateTime.UtcNow.AddDays(configuration.GetValue("Jwt:RefreshTokenDays", 30))
+    };
 }

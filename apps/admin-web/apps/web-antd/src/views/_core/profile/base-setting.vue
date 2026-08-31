@@ -7,7 +7,8 @@ import { computed, onMounted, ref } from 'vue';
 
 import { ProfileBaseSetting } from '@vben/common-ui';
 
-import { getUserInfoApi } from '#/api';
+import { getUserInfoApi, updateAdminProfileApi } from '#/api';
+import { message } from 'ant-design-vue';
 
 const profileBaseSettingRef = ref();
 
@@ -59,7 +60,17 @@ onMounted(async () => {
   const data = await getUserInfoApi();
   profileBaseSettingRef.value.getFormApi().setValues(data);
 });
+
+async function handleSubmit(values: { realName?: string }) {
+  try {
+    const data = await updateAdminProfileApi({ displayName: values.realName || '' });
+    profileBaseSettingRef.value.getFormApi().setValues(data);
+    message.success('资料已更新');
+  } catch (error: any) {
+    message.error(error?.message || '资料更新失败');
+  }
+}
 </script>
 <template>
-  <ProfileBaseSetting ref="profileBaseSettingRef" :form-schema="formSchema" />
+  <ProfileBaseSetting ref="profileBaseSettingRef" :form-schema="formSchema" @submit="handleSubmit" />
 </template>

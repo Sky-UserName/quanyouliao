@@ -37,6 +37,7 @@ public sealed class ApiFlowTests : IClassFixture<WebApplicationFactory<Program>>
         var unlocked = await client.GetFromJsonAsync<JsonObject>($"/api/v1/content/articles/{article["id"]}");
         unlocked!["isUnlocked"]!.GetValue<bool>().Should().BeTrue();
         unlocked["contentHtml"]!.GetValue<string>().Should().NotBeNullOrWhiteSpace();
+        unlocked["purchaseCount"]!.GetValue<int>().Should().BeGreaterThan(article["purchaseCount"]!.GetValue<int>());
     }
 
     [Fact]
@@ -197,6 +198,125 @@ public sealed class ApiFlowTests : IClassFixture<WebApplicationFactory<Program>>
             account = ""
         });
         invalidMethod.StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+
+        var validRequest = new
+        {
+            amount = 100m,
+            method = "wechat",
+            realName = "测试用户",
+            qrCodeUrl = uploaded["url"]!.GetValue<string>(),
+            account = ""
+        };
+        (await client.PostAsJsonAsync("/api/v1/promotion/withdrawals", validRequest)).StatusCode
+            .Should().Be(System.Net.HttpStatusCode.Created);
+        (await client.PostAsJsonAsync("/api/v1/promotion/withdrawals", validRequest)).StatusCode
+            .Should().Be(System.Net.HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task Refresh_token_rotates_and_keeps_the_user_session_available()
+    {
+        var loginResponse = await client.PostAsJsonAsync("/api/v1/auth/dev-login", new { nickname = $"刷新用户-{Guid.NewGuid():N}" });
+        loginResponse.EnsureSuccessStatusCode();
+        var login = await loginResponse.Content.ReadFromJsonAsync<JsonObject>();
+        var oldRefreshToken = login!["refreshToken"]!.GetValue<string>();
+
+        var refreshResponse = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = oldRefreshToken });
+        refreshResponse.EnsureSuccessStatusCode();
+        var refreshed = await refreshResponse.Content.ReadFromJsonAsync<JsonObject>();
+        refreshed!["refreshToken"]!.GetValue<string>().Should().NotBe(oldRefreshToken);
+
+        var reused = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = oldRefreshToken });
+        reused.StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", refreshed["accessToken"]!.GetValue<string>());
+        (await client.GetAsync("/api/v1/me")).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task Single_admin_login_can_rotate_its_refresh_token()
+    {
+        var loginResponse = await client.PostAsJsonAsync("/api/v1/admin/auth/login", new { username = "admin", password = "Admin@123" });
+        loginResponse.EnsureSuccessStatusCode();
+        var login = await loginResponse.Content.ReadFromJsonAsync<JsonObject>();
+        var refreshToken = login!["refreshToken"]!.GetValue<string>();
+        var refreshResponse = await client.PostAsJsonAsync("/api/v1/admin/auth/refresh", new { refreshToken });
+        refreshResponse.EnsureSuccessStatusCode();
+        var refreshed = await refreshResponse.Content.ReadFromJsonAsync<JsonObject>();
+        refreshed!["refreshToken"]!.GetValue<string>().Should().NotBe(refreshToken);
+        refreshed["userInfo"]!["roles"]!.AsArray().Select(x => x!.GetValue<string>()).Should().Contain("super-admin");
+    }
+
+    [Fact]
+    public async Task Invitation_code_creates_and_binds_a_distinct_invited_user()
+    {
+        var inviterLogin = await client.PostAsJsonAsync("/api/v1/auth/dev-login", new { nickname = $"邀请人-{Guid.NewGuid():N}" });
+        inviterLogin.EnsureSuccessStatusCode();
+        var inviter = await inviterLogin.Content.ReadFromJsonAsync<JsonObject>();
+        var inviterToken = inviter!["accessToken"]!.GetValue<string>();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", inviterToken);
+        var me = await client.GetFromJsonAsync<JsonObject>("/api/v1/me");
+        var referralCode = me!["referralCode"]!.GetValue<string>();
+        var inviteeName = $"受邀人-{Guid.NewGuid():N}";
+
+        var inviteeLogin = await client.PostAsJsonAsync("/api/v1/auth/dev-login", new { nickname = inviteeName, referralCode });
+        inviteeLogin.EnsureSuccessStatusCode();
+        var invitee = await inviteeLogin.Content.ReadFromJsonAsync<JsonObject>();
+        invitee!["user"]!["id"]!.GetValue<Guid>().Should().NotBe(me["id"]!.GetValue<Guid>());
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", inviterToken);
+        var invites = await client.GetFromJsonAsync<JsonArray>("/api/v1/promotion/invites");
+        invites!.Select(x => x!["nickname"]!.GetValue<string>()).Should().Contain(inviteeName);
+    }
+
+    [Fact]
+    public async Task Admin_album_create_accepts_an_omitted_article_list_and_rejects_unknown_articles()
+    {
+        await AdminLoginAsync();
+        var name = $"空专辑-{Guid.NewGuid():N}";
+        var createdResponse = await client.PostAsJsonAsync("/api/v1/admin/albums", new { name, description = "", coverUrl = "", price = 9m, validityDays = 30, status = "draft" });
+        createdResponse.StatusCode.Should().Be(System.Net.HttpStatusCode.Created);
+        var created = await createdResponse.Content.ReadFromJsonAsync<JsonObject>();
+
+        var invalid = await client.PostAsJsonAsync("/api/v1/admin/albums", new { name = "无效专辑", description = "", coverUrl = "", price = 9m, validityDays = 30, status = "draft", articleIds = new[] { Guid.NewGuid() } });
+        invalid.StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+
+        (await client.DeleteAsync($"/api/v1/admin/albums/{created!["id"]!.GetValue<Guid>()}")).StatusCode
+            .Should().Be(System.Net.HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task Admin_article_html_is_sanitized_before_it_reaches_the_public_page()
+    {
+        await AdminLoginAsync();
+        var categories = await client.GetFromJsonAsync<JsonArray>("/api/v1/admin/categories");
+        var categoryId = categories![0]!["id"]!.GetValue<Guid>();
+        var slug = $"sanitized-{Guid.NewGuid():N}";
+        var response = await client.PostAsJsonAsync("/api/v1/admin/articles", new
+        {
+            categoryId,
+            title = "富文本过滤测试",
+            slug,
+            summary = "测试",
+            previewHtml = "<p onclick=\"alert(1)\">安全预览</p><script>alert(1)</script>",
+            contentHtml = "<p>安全正文</p><script>alert(2)</script>",
+            purchaseGuide = "<p>购买指南</p>",
+            purchaseNotice = "<p>购买须知</p>",
+            price = 0,
+            status = "published",
+            isHot = false
+        });
+        response.StatusCode.Should().Be(System.Net.HttpStatusCode.Created);
+        var created = await response.Content.ReadFromJsonAsync<JsonObject>();
+        var articleId = created!["id"]!.GetValue<Guid>();
+
+        client.DefaultRequestHeaders.Authorization = null;
+        var article = await client.GetFromJsonAsync<JsonObject>($"/api/v1/content/articles/{articleId}");
+        article!["previewHtml"]!.GetValue<string>().Should().Contain("安全预览").And.NotContain("onclick").And.NotContain("script");
+        article["contentHtml"]!.GetValue<string>().Should().Contain("安全正文").And.NotContain("script");
+
+        await AdminLoginAsync();
+        (await client.DeleteAsync($"/api/v1/admin/articles/{articleId}")).StatusCode.Should().Be(System.Net.HttpStatusCode.NoContent);
     }
 
     private async Task<JsonObject> FirstPaidArticleAsync()

@@ -9,7 +9,7 @@ const rows = ref<Withdrawal[]>([]); const loading = ref(false); const reviewOpen
 const review = reactive({ status: 'approved', note: '' });
 const statusOptions = [{ label: '全部状态', value: '' }, { label: '待审核', value: 'pending' }, { label: '已通过', value: 'approved' }, { label: '已打款', value: 'paid' }, { label: '已驳回', value: 'rejected' }];
 const filterStatus = ref('');
-const columns = [{ title: '申请单', dataIndex: 'requestNo', key: 'requestNo', width: 220 }, { title: '金额', dataIndex: 'amount', key: 'amount', width: 110 }, { title: '方式', dataIndex: 'method', key: 'method', width: 100 }, { title: '收款人', dataIndex: 'realNameSnapshot', key: 'realNameSnapshot', width: 120 }, { title: '状态', dataIndex: 'status', key: 'status', width: 110 }, { title: '申请时间', dataIndex: 'createdAtUtc', key: 'createdAtUtc', width: 150 }, { title: '操作', key: 'actions', width: 220, fixed: 'right' }];
+const columns = [{ title: '申请单', dataIndex: 'requestNo', key: 'requestNo', width: 220 }, { title: '金额', dataIndex: 'amount', key: 'amount', width: 110 }, { title: '方式', dataIndex: 'method', key: 'method', width: 100 }, { title: '收款人', dataIndex: 'realNameSnapshot', key: 'realNameSnapshot', width: 120 }, { title: '状态', dataIndex: 'status', key: 'status', width: 110 }, { title: '申请时间', dataIndex: 'createdAtUtc', key: 'createdAtUtc', width: 150 }, { title: '操作', key: 'actions', width: 220, fixed: 'right' as const }];
 const filteredRows = computed(() => filterStatus.value ? rows.value.filter(item => item.status === filterStatus.value) : rows.value);
 function formatDate(value: string) { return value ? new Date(value).toLocaleDateString('zh-CN') : '-'; }
 function methodText(value: string) { return value === 'alipay' ? '支付宝' : '微信'; }

@@ -317,6 +317,11 @@ public static class CommerceEndpoints
                 StartsAtUtc = DateTime.UtcNow,
                 ExpiresAtUtc = expires
             });
+            if (product.ProductType == "article")
+            {
+                var article = await db.Articles.FirstOrDefaultAsync(x => x.Id == product.ReferenceId, cancellationToken);
+                if (article is not null) article.PurchaseCount += 1;
+            }
         }
         else if (expires.HasValue)
         {

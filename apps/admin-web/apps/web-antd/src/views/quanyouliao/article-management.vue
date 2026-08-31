@@ -2,7 +2,8 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { Button, Form, Input, InputNumber, Modal, Select, Space, Switch, Table, Tag, message } from 'ant-design-vue';
 import { Page } from '@vben/common-ui';
-import { createAdminResource, getAdminResource, updateAdminResource } from '#/api/business';
+import { type ImageUploadOptions, VbenTiptap } from '@vben/plugins/tiptap';
+import { createAdminResource, deleteAdminResource, getAdminResource, updateAdminResource, uploadContentImage } from '#/api/business';
 
 type Article = Record<string, any>;
 const rows = ref<Article[]>([]);
@@ -23,8 +24,15 @@ const columns = [
   { title: '热门', dataIndex: 'isHot', key: 'isHot', width: 90 },
   { title: '购买数', dataIndex: 'purchaseCount', key: 'purchaseCount', width: 100 },
   { title: '更新时间', dataIndex: 'updatedAtUtc', key: 'updatedAtUtc', width: 150 },
+  { title: '操作', key: 'actions', fixed: 'right' as const, width: 150 },
 ];
 const categoryOptions = computed(() => categories.value.map(item => ({ label: item.name, value: item.id })));
+const imageUpload: ImageUploadOptions = {
+  accept: 'image/jpeg,image/png,image/gif,image/webp',
+  maxSize: 8 * 1024 * 1024,
+  upload: async (file, onProgress) => (await uploadContentImage(file, onProgress)).url,
+  onUploadError: (error: any) => message.error(error?.message || '图片上传失败'),
+};
 
 function resetForm() {
   Object.assign(form, { categoryId: categories.value[0]?.id || '', title: '', slug: '', summary: '', previewHtml: '<p></p>', contentHtml: '<p></p>', purchaseGuide: '<p>购买后即可查看完整内容，已购内容可在个人中心重复阅读。</p>', purchaseNotice: '<p>本内容仅供理性参考，不构成任何保证，请确认后再继续支付。</p>', price: 0, status: 'draft', isHot: false });
@@ -48,6 +56,7 @@ async function save() {
     message.success(editingId.value ? '文章已更新' : '文章已创建'); modalOpen.value = false; await load();
   } catch (error: any) { message.error(error?.message || '保存失败'); } finally { saving.value = false; }
 }
+function remove(record: Article) { Modal.confirm({ title: '删除文章', content: `确定删除“${record.title}”吗？已有订单的文章不能删除。`, onOk: async () => { try { await deleteAdminResource('articles', record.id); message.success('文章已删除'); await load(); } catch (error: any) { message.error(error?.message || '删除失败'); } } }); }
 function formatDate(value: string) { return value ? new Date(value).toLocaleDateString('zh-CN') : '-'; }
 onMounted(load);
 </script>
@@ -62,6 +71,7 @@ onMounted(load);
         <template v-else-if="column.key === 'isHot'"><Tag :color="record.isHot ? 'orange' : 'default'">{{ record.isHot ? '热门' : '普通' }}</Tag></template>
         <template v-else-if="column.key === 'updatedAtUtc'">{{ formatDate(record.updatedAtUtc) }}</template>
         <template v-else-if="column.key === 'title'"><a @click="openEdit(record)">{{ record.title }}</a></template>
+        <template v-else-if="column.key === 'actions'"><Space><Button size="small" type="link" @click="openEdit(record)">编辑</Button><Button size="small" type="link" danger @click="remove(record)">删除</Button></Space></template>
       </template>
     </Table>
     <Modal v-model:open="modalOpen" :title="editingId ? '编辑文章' : '新增文章'" width="960px" :confirm-loading="saving" @ok="save">
@@ -71,10 +81,10 @@ onMounted(load);
         <Form.Item label="摘要"><Input.TextArea v-model:value="form.summary" :rows="2" /></Form.Item>
         <div class="grid grid-cols-2 gap-4"><Form.Item label="价格"><InputNumber v-model:value="form.price" :min="0" :precision="2" class="w-full" /></Form.Item><Form.Item label="发布状态"><Select v-model:value="form.status" :options="[{label:'已发布',value:'published'},{label:'草稿',value:'draft'}]" /></Form.Item></div>
         <Form.Item label="热门文章"><Switch v-model:checked="form.isHot" /></Form.Item>
-        <Form.Item label="预览内容"><Input.TextArea v-model:value="form.previewHtml" :rows="4" placeholder="支持基础 HTML" /></Form.Item>
-        <Form.Item label="完整内容"><Input.TextArea v-model:value="form.contentHtml" :rows="7" placeholder="支持基础 HTML，付费后展示" /></Form.Item>
-        <Form.Item label="用户购买指南"><Input.TextArea v-model:value="form.purchaseGuide" :rows="4" placeholder="显示在文章内容下方，支持基础 HTML" /></Form.Item>
-        <Form.Item label="用户购买须知"><Input.TextArea v-model:value="form.purchaseNotice" :rows="4" placeholder="用户点击解锁时先看到，支持基础 HTML" /></Form.Item>
+        <Form.Item label="预览内容"><VbenTiptap v-model="form.previewHtml" :image-upload="imageUpload" :min-height="160" :max-height="300" placeholder="未购买用户可见的预览内容" /></Form.Item>
+        <Form.Item label="完整内容"><VbenTiptap v-model="form.contentHtml" :image-upload="imageUpload" :min-height="260" :max-height="520" placeholder="购买后展示的完整内容" /></Form.Item>
+        <Form.Item label="用户购买指南"><VbenTiptap v-model="form.purchaseGuide" :image-upload="imageUpload" :min-height="140" :max-height="260" placeholder="显示在文章内容下方" /></Form.Item>
+        <Form.Item label="用户购买须知"><VbenTiptap v-model="form.purchaseNotice" :min-height="140" :max-height="260" placeholder="用户点击解锁时先看到" /></Form.Item>
       </Form>
     </Modal>
   </Page>

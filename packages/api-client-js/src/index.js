@@ -3,16 +3,52 @@ const defaultBaseUrl = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:5
 export function createApiClient(options = {}) {
   const baseUrl = options.baseUrl || defaultBaseUrl
   const getAccessToken = options.getAccessToken || (() => '')
+  const getRefreshToken = options.getRefreshToken || (() => '')
+  const onTokensRefreshed = options.onTokensRefreshed || (() => {})
   const onUnauthorized = options.onUnauthorized || (() => {})
+  let refreshPromise = null
 
-  async function request(path, init = {}) {
+  async function refreshSession() {
+    const refreshToken = getRefreshToken()
+    if (!refreshToken) return null
+    if (!refreshPromise) {
+      refreshPromise = fetch(`${baseUrl}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken })
+      }).then(async response => {
+        if (!response.ok) throw new Error('登录状态已失效')
+        return response.json()
+      }).finally(() => { refreshPromise = null })
+    }
+    return refreshPromise
+  }
+
+  async function request(path, init = {}, retried = false) {
     const headers = new Headers(init.headers || {})
     const token = getAccessToken()
     if (token) headers.set('Authorization', `Bearer ${token}`)
     if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
 
-    const response = await fetch(`${baseUrl}${path}`, { ...init, headers })
+    let response
+    try {
+      response = await fetch(`${baseUrl}${path}`, { ...init, headers })
+    } catch (error) {
+      const method = (init.method || 'GET').toUpperCase()
+      if (method !== 'GET' || retried) throw error
+      await new Promise(resolve => setTimeout(resolve, 500))
+      response = await fetch(`${baseUrl}${path}`, { ...init, headers })
+    }
     if (response.status === 401) {
+      if (!retried && path !== '/auth/refresh') {
+        try {
+          const tokens = await refreshSession()
+          if (tokens) {
+            onTokensRefreshed(tokens)
+            return request(path, init, true)
+          }
+        } catch { /* the shared unauthorized handler clears the local session */ }
+      }
       onUnauthorized()
       throw new Error('登录状态已失效')
     }
@@ -63,7 +99,7 @@ export function createApiClient(options = {}) {
 
   return {
     auth: {
-      devLogin: (nickname) => request('/auth/dev-login', { method: 'POST', body: JSON.stringify({ nickname }) }),
+      devLogin: (nickname, referralCode) => request('/auth/dev-login', { method: 'POST', body: JSON.stringify({ nickname, referralCode }) }),
       refresh: (refreshToken) => request('/auth/refresh', { method: 'POST', body: JSON.stringify({ refreshToken }) }),
       logout: (refreshToken) => request('/auth/logout', { method: 'POST', body: JSON.stringify({ refreshToken }) }),
       me: () => request('/me')

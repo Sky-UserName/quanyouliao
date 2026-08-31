@@ -1,47 +1,64 @@
 <script lang="ts" setup>
-import { computed, h, onMounted, ref } from 'vue';
-import { Button, Form, Input, InputNumber, Modal, Select, Space, Switch, Table, Tag, message } from 'ant-design-vue';
+import { computed, h, onMounted, reactive, ref } from 'vue';
+import { Button, Descriptions, Form, Input, InputNumber, Modal, Select, Space, Switch, Table, Tag, message } from 'ant-design-vue';
 import { Page } from '@vben/common-ui';
 import { useRoute } from 'vue-router';
-import { createAdminResource, getAdminResource, updateWithdrawal, type AdminResource } from '#/api/business';
+import { createAdminResource, deleteAdminResource, getAdminOrderDetail, getAdminResource, getAdminUserDetail, updateAdminResource, updateCustomerService, updateUserStatus, updateWithdrawal, type AdminResource } from '#/api/business';
 
 const route = useRoute();
 const resource = computed(() => (route.meta.resource || 'users') as AdminResource);
 const title = computed(() => String(route.meta.title || '业务管理'));
-const rows = ref<any[]>([]); const loading = ref(false); const modalOpen = ref(false); const saving = ref(false); const form = ref<Record<string, any>>({});
-const configs: Record<string, { label: string; columns: string[][] }> = {
-  users: { label: '用户', columns: [['nickname','昵称'],['referralCode','邀请码'],['isEnabled','状态'],['createdAtUtc','注册时间']] },
-  categories: { label: '彩种', columns: [['name','名称'],['slug','标识'],['sortOrder','排序'],['isEnabled','启用']] },
-  articles: { label: '文章', columns: [['title','标题'],['authorName','作者'],['price','价格'],['status','状态'],['purchaseCount','购买数']] },
-  albums: { label: '专辑', columns: [['name','名称'],['price','价格'],['validityDays','有效期'],['status','状态']] },
-  orders: { label: '订单', columns: [['orderNo','订单号'],['totalAmount','金额'],['status','状态'],['paymentMethod','支付方式'],['createdAtUtc','创建时间']] },
+const rows = ref<any[]>([]); const loading = ref(false); const modalOpen = ref(false); const detailOpen = ref(false); const saving = ref(false); const editingId = ref<string | null>(null); const selected = ref<any>(null); const keyword = ref(''); const statusFilter = ref(''); const page = ref(1); const pageSize = ref(20); const total = ref(0);
+const form = reactive<Record<string, any>>({}); const articles = ref<any[]>([]);
+const configs: Record<string, { label: string; columns: Array<[string, string]>; editable?: string[] }> = {
+  users: { label: '用户', columns: [['nickname','昵称'],['phoneNumber','手机号'],['userLevel','等级'],['tags','标签'],['referralCode','邀请码'],['isEnabled','状态'],['createdAtUtc','注册时间']], editable: ['nickname','phoneNumber','userLevel','tags'] },
+  categories: { label: '彩种', columns: [['name','名称'],['slug','标识'],['sortOrder','排序'],['isEnabled','启用']], editable: ['name','slug','sortOrder','isEnabled'] },
+  albums: { label: '专辑', columns: [['name','名称'],['price','价格'],['validityDays','有效期'],['status','状态']], editable: ['name','description','coverUrl','price','validityDays','status','articleIds'] },
   withdrawals: { label: '提现', columns: [['requestNo','申请单'],['amount','金额'],['method','方式'],['status','状态'],['createdAtUtc','申请时间']] },
   'promotion-relations': { label: '推广关系', columns: [['inviterUserId','推广人'],['inviteeUserId','受邀人'],['boundAtUtc','绑定时间']] },
-  announcements: { label: '公告', columns: [['title','标题'],['isPublished','发布状态'],['createdAtUtc','创建时间']] },
-  banners: { label: '轮播图', columns: [['title','标题'],['imageUrl','图片'],['sortOrder','排序'],['isEnabled','启用']] },
-  faqs: { label: 'FAQ', columns: [['question','问题'],['sortOrder','排序'],['isEnabled','启用']] },
-  'customer-service': { label: '客服配置', columns: [['weChatId','微信号'],['serviceHours','服务时间']] },
-  'admin-users': { label: '管理员', columns: [['username','账号'],['displayName','姓名'],['roleCode','角色'],['isEnabled','启用']] },
-  roles: { label: '角色', columns: [['code','编码'],['name','名称']] },
-  permissions: { label: '权限', columns: [['code','编码'],['name','名称']] },
+  announcements: { label: '公告', columns: [['title','标题'],['isPublished','发布状态'],['createdAtUtc','创建时间']], editable: ['title','content','isPublished'] },
+  banners: { label: '轮播图', columns: [['title','标题'],['imageUrl','图片'],['linkUrl','链接'],['sortOrder','排序'],['isEnabled','启用']], editable: ['title','imageUrl','linkUrl','sortOrder','isEnabled'] },
+  faqs: { label: 'FAQ', columns: [['question','问题'],['answer','答案'],['sortOrder','排序'],['isEnabled','启用']], editable: ['question','answer','sortOrder','isEnabled'] },
+  'customer-service': { label: '客服配置', columns: [['weChatId','微信号'],['qrCodeUrl','二维码'],['serviceHours','服务时间']], editable: ['weChatId','qrCodeUrl','serviceHours'] },
   'audit-logs': { label: '审计日志', columns: [['action','动作'],['resourceType','资源'],['detail','详情'],['createdAtUtc','时间']] },
+  orders: { label: '订单', columns: [['orderNo','订单号'],['userId','用户'],['totalAmount','金额'],['status','状态'],['paymentMethod','支付方式'],['createdAtUtc','创建时间']] },
 };
 const config = computed(() => configs[resource.value] || { label: '业务数据', columns: [] });
-const columns = computed(() => config.value.columns.map(([key, label]: string[]) => ({ title: label, dataIndex: key, key, customRender: ({ text }: any) => key === 'isEnabled' || key === 'isPublished' ? h(Tag, { color: text ? 'green' : 'default' }, () => text ? '启用' : '停用') : key === 'status' ? h(Tag, { color: text === 'paid' || text === 'approved' ? 'green' : text === 'pending' ? 'orange' : 'blue' }, () => text) : key.toLowerCase().includes('amount') || key === 'price' ? `¥${Number(text || 0).toFixed(2)}` : text }))); 
-const hasCreate = computed(() => ['categories','articles','albums','announcements','banners','faqs'].includes(resource.value));
-async function load() { loading.value = true; try { const result: any = await getAdminResource(resource.value); rows.value = Array.isArray(result) ? result : result.items || [result]; } catch (error: any) { message.error(error?.message || '加载失败'); } finally { loading.value = false; } }
-function openCreate() { form.value = resource.value === 'categories' ? { name: '', slug: '', sortOrder: 1 } : resource.value === 'announcements' ? { title: '', content: '', isPublished: true } : resource.value === 'faqs' ? { question: '', answer: '', sortOrder: 1 } : resource.value === 'banners' ? { title: '', imageUrl: '', linkUrl: '', sortOrder: 1 } : { name: '', title: '', description: '', price: 0, status: 'published' }; modalOpen.value = true; }
-async function save() { saving.value = true; try { await createAdminResource(resource.value, form.value); message.success('保存成功'); modalOpen.value = false; await load(); } catch (error: any) { message.error(error?.message || '保存失败'); } finally { saving.value = false; } }
+const fieldLabels: Record<string, string> = Object.fromEntries(Object.values(configs).flatMap(item => item.columns));
+Object.assign(fieldLabels, { id: 'ID', description: '说明', content: '内容', coverUrl: '封面地址', articleIds: '文章', qrCodeUrl: '二维码地址', serviceHours: '服务时间', providerTransactionId: '支付流水号', paidAtUtc: '支付时间', updatedAtUtc: '更新时间', balance: '账户余额', promotionBalance: '推广余额' });
+const detailEntries = computed(() => {
+  if (!selected.value) return [];
+  return Object.entries(selected.value).filter(([, value]) => !Array.isArray(value)).flatMap(([key, value]) => {
+    if (value && typeof value === 'object') return Object.entries(value).map(([childKey, childValue]) => ({ key: `${key}.${childKey}`, label: fieldLabels[childKey] || childKey, value: childValue }));
+    return [{ key, label: fieldLabels[key] || key, value }];
+  });
+});
+const itemColumns = [{ title: '商品名称', dataIndex: 'productName' }, { title: '类型', dataIndex: 'productType' }, { title: '单价', dataIndex: 'unitPrice' }, { title: '数量', dataIndex: 'quantity' }];
+const orderColumns = [{ title: '订单号', dataIndex: 'orderNo' }, { title: '金额', dataIndex: 'totalAmount' }, { title: '状态', dataIndex: 'status' }, { title: '创建时间', dataIndex: 'createdAtUtc' }];
+const transactionColumns = [{ title: '流水号', dataIndex: 'transactionNo' }, { title: '类型', dataIndex: 'type' }, { title: '金额', dataIndex: 'amount' }, { title: '说明', dataIndex: 'description' }];
+const columns = computed(() => [...config.value.columns.map(([key, label]) => ({ title: label, dataIndex: key, key, customRender: ({ text }: any) => key === 'isEnabled' || key === 'isPublished' ? h(Tag, { color: text ? 'green' : 'default' }, () => text ? '启用' : '停用') : key === 'status' ? h(Tag, { color: text === 'paid' || text === 'approved' ? 'green' : text === 'pending' ? 'orange' : 'blue' }, () => text) : key.toLowerCase().includes('amount') || key === 'price' ? `¥${Number(text || 0).toFixed(2)}` : text })), { title: '操作', key: 'actions', fixed: 'right' as const, width: 220 }]);
+const hasCreate = computed(() => ['categories','albums','announcements','banners','faqs'].includes(resource.value));
+const serverPaged = computed(() => ['users', 'orders'].includes(resource.value));
+const filteredRows = computed(() => serverPaged.value || !keyword.value ? rows.value : rows.value.filter(row => JSON.stringify(row).toLowerCase().includes(keyword.value.toLowerCase())));
+async function load() { loading.value = true; try { const params = serverPaged.value ? { keyword: keyword.value, status: resource.value === 'orders' ? statusFilter.value : '', page: page.value, pageSize: pageSize.value } : undefined; const result: any = await getAdminResource(resource.value, params); rows.value = Array.isArray(result) ? result : resource.value === 'customer-service' ? [result] : result.items || []; total.value = result?.total ?? rows.value.length; if (resource.value === 'albums') { const data: any = await getAdminResource('articles'); articles.value = Array.isArray(data) ? data : []; } } catch (error: any) { message.error(error?.message || '加载失败'); } finally { loading.value = false; } }
+function searchRows() { if (serverPaged.value) { page.value = 1; load(); } }
+function onTableChange(pagination: any) { if (!serverPaged.value) return; page.value = pagination.current || 1; pageSize.value = pagination.pageSize || 20; load(); }
+function openCreate() { editingId.value = null; Object.keys(form).forEach(key => delete form[key]); if (resource.value === 'categories') Object.assign(form, { name: '', slug: '', sortOrder: 1, isEnabled: true }); if (resource.value === 'albums') Object.assign(form, { name: '', description: '', coverUrl: '', price: 0, validityDays: 30, status: 'published', articleIds: [] }); if (resource.value === 'announcements') Object.assign(form, { title: '', content: '', isPublished: true }); if (resource.value === 'faqs') Object.assign(form, { question: '', answer: '', sortOrder: 1, isEnabled: true }); if (resource.value === 'banners') Object.assign(form, { title: '', imageUrl: '', linkUrl: '', sortOrder: 1, isEnabled: true }); modalOpen.value = true; }
+function openEdit(record: any) { editingId.value = record.id || 'singleton'; Object.keys(form).forEach(key => delete form[key]); for (const field of config.value.editable || []) form[field] = field === 'articleIds' ? record[field] || [] : record[field]; modalOpen.value = true; }
+async function openDetail(record: any) { try { selected.value = resource.value === 'orders' ? await getAdminOrderDetail(record.orderNo) : resource.value === 'users' ? await getAdminUserDetail(record.id) : record; detailOpen.value = true; } catch (error: any) { message.error(error?.message || '详情加载失败'); } }
+async function save() { saving.value = true; try { if (resource.value === 'customer-service') { await updateCustomerService(form); } else if (editingId.value) await updateAdminResource(resource.value, editingId.value, form); else await createAdminResource(resource.value, form); message.success('保存成功'); modalOpen.value = false; await load(); } catch (error: any) { message.error(error?.message || '保存失败'); } finally { saving.value = false; } }
+async function remove(record: any) { Modal.confirm({ title: `删除${config.value.label}`, content: '删除后不可恢复，确定继续吗？', onOk: async () => { await deleteAdminResource(resource.value, record.id); await load(); message.success('已删除'); } }); }
 async function review(record: any, status: string) { try { await updateWithdrawal(record.id, { status }); message.success('状态已更新'); await load(); } catch (error: any) { message.error(error?.message || '操作失败'); } }
+async function toggleUser(record: any) { try { await updateUserStatus(record.id, !record.isEnabled); message.success(record.isEnabled ? '用户已禁用' : '用户已启用'); await load(); } catch (error: any) { message.error(error?.message || '操作失败'); } }
 onMounted(load);
 </script>
-
 <template>
   <Page :title="title" :description="`管理全有料${config.label}数据`">
-    <div class="mb-4 flex justify-between"><Space><Button v-if="hasCreate" type="primary" @click="openCreate">新增{{ config.label }}</Button><Button @click="load">刷新</Button></Space><span class="text-gray-500">共 {{ rows.length }} 条</span></div>
-    <Table :columns="columns" :data-source="rows" :loading="loading" row-key="id" :scroll="{ x: 980 }" bordered>
-      <template #bodyCell="{ column, record }"><template v-if="resource==='withdrawals' && column.key==='status' && record.status==='pending'"><Space><Tag color="orange">待审核</Tag><Button size="small" type="link" @click="review(record, 'approved')">通过</Button><Button size="small" danger type="link" @click="review(record, 'rejected')">驳回</Button></Space></template></template>
+    <div class="mb-4 flex justify-between"><Space><Input v-model:value="keyword" placeholder="搜索关键词" allow-clear style="width: 220px" @press-enter="searchRows" /><Select v-if="resource === 'orders'" v-model:value="statusFilter" style="width: 140px" :options="[{label:'全部状态',value:''},{label:'待支付',value:'pending'},{label:'支付中',value:'paying'},{label:'已支付',value:'paid'}]" @change="searchRows" /><Button v-if="serverPaged" @click="searchRows">搜索</Button><Button v-if="hasCreate" type="primary" @click="openCreate">新增{{ config.label }}</Button><Button @click="load">刷新</Button></Space><span class="text-gray-500">共 {{ serverPaged ? total : filteredRows.length }} 条</span></div>
+    <Table :columns="columns" :data-source="filteredRows" :loading="loading" row-key="id" :scroll="{ x: 1080 }" :pagination="serverPaged ? { current: page, pageSize, total, showSizeChanger: true } : { pageSize: 20 }" bordered @change="onTableChange">
+      <template #bodyCell="{ column, record }"><template v-if="column.key === 'actions'"><Space><Button size="small" @click="openDetail(record)">查看</Button><Button v-if="config.editable" size="small" type="link" @click="openEdit(record)">编辑</Button><Button v-if="['categories','albums','announcements','banners','faqs'].includes(resource)" size="small" danger type="link" @click="remove(record)">删除</Button><Button v-if="resource === 'users'" size="small" :danger="record.isEnabled" @click="toggleUser(record)">{{ record.isEnabled ? '禁用' : '启用' }}</Button><Button v-if="resource === 'withdrawals' && record.status === 'pending'" size="small" type="primary" @click="review(record, 'approved')">通过</Button><Button v-if="resource === 'withdrawals' && record.status === 'pending'" size="small" danger @click="review(record, 'rejected')">驳回</Button><Button v-if="resource === 'withdrawals' && record.status === 'approved'" size="small" type="primary" @click="review(record, 'paid')">标记已打款</Button></Space></template></template>
     </Table>
-    <Modal v-model:open="modalOpen" :title="`新增${config.label}`" :confirm-loading="saving" @ok="save"><Form layout="vertical"><Form.Item v-for="field in Object.keys(form)" :key="field" :label="field"><Switch v-if="typeof form[field] === 'boolean'" v-model:checked="form[field]" /><InputNumber v-else-if="typeof form[field] === 'number'" v-model:value="form[field]" class="w-full" /><Select v-else-if="field==='status'" v-model:value="form[field]" :options="[{label:'已发布',value:'published'},{label:'草稿',value:'draft'}]" /><Input v-else v-model:value="form[field]" /></Form.Item></Form></Modal>
+    <Modal v-model:open="modalOpen" :title="editingId ? `编辑${config.label}` : `新增${config.label}`" :confirm-loading="saving" width="760px" @ok="save"><Form layout="vertical"><Form.Item v-for="field in Object.keys(form)" :key="field" :label="fieldLabels[field] || field"><Select v-if="field === 'articleIds'" v-model:value="form[field]" mode="multiple" :options="articles.map(item => ({ label: item.title, value: item.id }))" /><Switch v-else-if="typeof form[field] === 'boolean'" v-model:checked="form[field]" /><InputNumber v-else-if="typeof form[field] === 'number'" v-model:value="form[field]" class="w-full" /><Select v-else-if="field === 'status'" v-model:value="form[field]" :options="[{ label: '已发布', value: 'published' }, { label: '草稿', value: 'draft' }]" /><Input.TextArea v-else-if="['content','description','answer'].includes(field)" v-model:value="form[field]" :rows="4" /><Input v-else v-model:value="form[field]" /></Form.Item></Form></Modal>
+    <Modal v-model:open="detailOpen" :title="`${config.label}详情`" :footer="null" width="900px"><Descriptions bordered :column="2" size="small"><Descriptions.Item v-for="item in detailEntries" :key="item.key" :label="item.label">{{ item.value ?? '-' }}</Descriptions.Item></Descriptions><div v-if="selected?.items?.length" class="mt-5"><h4 class="mb-3 font-medium">商品明细</h4><Table :columns="itemColumns" :data-source="selected.items" size="small" :pagination="false" /></div><div v-if="selected?.orders?.length" class="mt-5"><h4 class="mb-3 font-medium">最近订单</h4><Table :columns="orderColumns" :data-source="selected.orders" size="small" :pagination="false" /></div><div v-if="selected?.transactions?.length" class="mt-5"><h4 class="mb-3 font-medium">账户流水</h4><Table :columns="transactionColumns" :data-source="selected.transactions" size="small" :pagination="false" /></div></Modal>
   </Page>
 </template>

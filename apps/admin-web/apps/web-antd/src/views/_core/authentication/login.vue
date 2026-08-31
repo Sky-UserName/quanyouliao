@@ -15,16 +15,8 @@ const authStore = useAuthStore();
 
 const MOCK_USER_OPTIONS: BasicOption[] = [
   {
-    label: 'Super',
-    value: 'vben',
-  },
-  {
-    label: 'Admin',
+    label: '管理员',
     value: 'admin',
-  },
-  {
-    label: 'User',
-    value: 'jack',
   },
 ];
 
@@ -36,19 +28,21 @@ const formSchema = computed((): VbenFormSchema[] => {
         options: MOCK_USER_OPTIONS,
         placeholder: $t('authentication.selectAccount'),
       },
+      defaultValue: 'admin',
       fieldName: 'selectAccount',
       label: $t('authentication.selectAccount'),
       rules: z
         .string()
         .min(1, { message: $t('authentication.selectAccount') })
         .optional()
-        .default('vben'),
+        .default('admin'),
     },
     {
       component: 'VbenInput',
       componentProps: {
         placeholder: $t('authentication.usernameTip'),
       },
+      defaultValue: 'admin',
       dependencies: {
         trigger(values, form) {
           if (values.selectAccount) {
@@ -57,7 +51,7 @@ const formSchema = computed((): VbenFormSchema[] => {
             );
             if (findUser) {
               form.setValues({
-                password: '123456',
+                password: 'Admin@123',
                 username: findUser.value,
               });
             }
@@ -74,6 +68,7 @@ const formSchema = computed((): VbenFormSchema[] => {
       componentProps: {
         placeholder: $t('authentication.password'),
       },
+      defaultValue: 'Admin@123',
       fieldName: 'password',
       label: $t('authentication.password'),
       rules: z.string().min(1, { message: $t('authentication.passwordTip') }),

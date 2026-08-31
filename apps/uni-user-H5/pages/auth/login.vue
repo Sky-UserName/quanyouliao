@@ -13,12 +13,15 @@
 
 <script setup>
 import { ref } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
 import { useAuthStore } from '../../stores/auth'
 const auth = useAuthStore()
 const loading = ref(false)
+const referralCode = ref('')
+onLoad((options) => { referralCode.value = options?.referralCode || '' })
 async function login() {
   loading.value = true
-  try { await auth.devLogin('好运用户'); uni.reLaunch({ url: '/pages/home/index' }) }
+  try { await auth.devLogin('好运用户', referralCode.value); uni.reLaunch({ url: '/pages/home/index' }) }
   catch (error) { uni.showToast({ title: error.message, icon: 'none' }) }
   finally { loading.value = false }
 }

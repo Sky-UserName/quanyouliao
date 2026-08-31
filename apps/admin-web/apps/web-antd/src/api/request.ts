@@ -50,9 +50,10 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
    */
   async function doRefreshToken() {
     const accessStore = useAccessStore();
-    const resp = await refreshTokenApi();
-    const newToken = resp.data;
+    const resp = await refreshTokenApi(accessStore.refreshToken);
+    const newToken = resp.data.accessToken;
     accessStore.setAccessToken(newToken);
+    accessStore.setRefreshToken(resp.data.refreshToken);
     return newToken;
   }
 

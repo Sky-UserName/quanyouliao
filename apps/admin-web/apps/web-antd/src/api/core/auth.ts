@@ -10,10 +10,11 @@ export namespace AuthApi {
   /** 登录接口返回值 */
   export interface LoginResult {
     accessToken: string;
+    refreshToken: string;
   }
 
   export interface RefreshTokenResult {
-    data: string;
+    data: { accessToken: string; refreshToken: string };
     status: number;
   }
 }
@@ -28,10 +29,8 @@ export async function loginApi(data: AuthApi.LoginParams) {
 /**
  * 刷新accessToken
  */
-export async function refreshTokenApi() {
-  return baseRequestClient.post<AuthApi.RefreshTokenResult>('/auth/refresh', {
-    withCredentials: true,
-  });
+export async function refreshTokenApi(refreshToken?: string | null) {
+  return baseRequestClient.post<AuthApi.RefreshTokenResult>('/auth/refresh', { refreshToken });
 }
 
 /**

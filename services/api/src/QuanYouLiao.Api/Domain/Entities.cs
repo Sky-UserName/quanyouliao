@@ -11,6 +11,9 @@ public sealed class User : Entity
 {
     public string Nickname { get; set; } = string.Empty;
     public string AvatarUrl { get; set; } = string.Empty;
+    public string PhoneNumber { get; set; } = string.Empty;
+    public string UserLevel { get; set; } = "普通用户";
+    public string Tags { get; set; } = string.Empty;
     public string? ReferralCode { get; set; }
     public bool IsEnabled { get; set; } = true;
 }

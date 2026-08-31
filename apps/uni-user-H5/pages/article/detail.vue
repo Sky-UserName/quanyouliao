@@ -24,7 +24,7 @@ const auth = useAuthStore(); const article = ref(null); const showPay = ref(fals
 const methods = [{ value: 'balance', name: '余额支付', icon: '¥', desc: '使用全有料余额' }, { value: 'wechat', name: '微信支付', icon: '微', desc: '微信安全支付' }, { value: 'alipay', name: '支付宝支付', icon: '支', desc: '支付宝快捷支付' }]
 function query(key) { const pages = getCurrentPages(); return pages[pages.length - 1]?.options?.[key] || '' }
 async function load() { try { article.value = await auth.client().content.article(query('id')); const wallet = await auth.client().wallet.summary(); balance.value = wallet.balance ?? wallet.Balance ?? 0 } catch (error) { uni.showToast({ title: error.message, icon: 'none' }) } }
-function back() { uni.navigateBack() }; function share() { uni.showToast({ title: '链接已复制', icon: 'none' }) }
+ function back() { uni.navigateBack() }; function share() { const id = article.value?.id || query('id'); const link = `${location.origin}/#/pages/article/detail?id=${encodeURIComponent(id)}`; uni.setClipboardData({ data: `全有料文章：${article.value?.title || ''}\n${link}`, success: () => uni.showToast({ title: '文章链接已复制', icon: 'success' }) }) }
 function openPay() { noticeCountdown.value = 2; noticeReady.value = false; showPurchaseNotice.value = true; clearInterval(noticeTimer); noticeTimer = setInterval(() => { noticeCountdown.value -= 1; if (noticeCountdown.value <= 0) { noticeCountdown.value = 0; noticeReady.value = true; clearInterval(noticeTimer) } }, 1000) }
 function closeNotice() { showPurchaseNotice.value = false; clearInterval(noticeTimer) }
 function acknowledge() { if (!noticeReady.value) return; closeNotice(); showPay.value = true }

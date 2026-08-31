@@ -129,6 +129,10 @@ public static class PromotionEndpoints
             {
                 return Results.BadRequest(new { message = "可提现余额不足。" });
             }
+            if (await db.WithdrawalRequests.AnyAsync(x => x.UserId == userId && (x.Status == "pending" || x.Status == "approved"), cancellationToken))
+            {
+                return Results.Conflict(new { message = "已有待处理的提现申请，请处理完成后再提交。" });
+            }
             if (string.IsNullOrWhiteSpace(request.RealName)) return Results.BadRequest(new { message = "请填写真实姓名。" });
             if (string.IsNullOrWhiteSpace(request.QrCodeUrl) || !request.QrCodeUrl.Contains("/uploads/withdrawal/", StringComparison.OrdinalIgnoreCase))
                 return Results.BadRequest(new { message = "请上传有效的收款码图片。" });

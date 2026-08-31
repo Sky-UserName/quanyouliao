@@ -10,6 +10,13 @@ export const useAuthStore = defineStore('auth', {
     client() {
       return createApiClient({
         getAccessToken: () => this.accessToken,
+        getRefreshToken: () => this.refreshToken,
+        onTokensRefreshed: (tokens) => {
+          this.accessToken = tokens.accessToken
+          this.refreshToken = tokens.refreshToken
+          this.user = tokens.user || this.user
+          this.persist()
+        },
         onUnauthorized: () => this.clear()
       })
     },
@@ -23,8 +30,8 @@ export const useAuthStore = defineStore('auth', {
     persist() {
       uni.setStorageSync(storageKey, JSON.stringify({ user: this.user, accessToken: this.accessToken, refreshToken: this.refreshToken }))
     },
-    async devLogin(nickname = '好运用户') {
-      const result = await createApiClient().auth.devLogin(nickname)
+    async devLogin(nickname = '好运用户', referralCode = '') {
+      const result = await createApiClient().auth.devLogin(nickname, referralCode)
       this.user = result.user
       this.accessToken = result.accessToken
       this.refreshToken = result.refreshToken

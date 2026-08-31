@@ -7,6 +7,8 @@ import { ProfilePasswordSetting, z } from '@vben/common-ui';
 
 import { message } from 'ant-design-vue';
 
+import { changeAdminPasswordApi } from '#/api/core/user';
+
 const formSchema = computed((): VbenFormSchema[] => {
   return [
     {
@@ -50,8 +52,13 @@ const formSchema = computed((): VbenFormSchema[] => {
   ];
 });
 
-function handleSubmit() {
-  message.success('密码修改成功');
+async function handleSubmit(values: Record<string, any>) {
+  try {
+    await changeAdminPasswordApi({ oldPassword: values.oldPassword, newPassword: values.newPassword });
+    message.success('密码修改成功');
+  } catch (error: any) {
+    message.error(error?.message || '密码修改失败');
+  }
 }
 </script>
 <template>

@@ -64,7 +64,7 @@ public static class ContentEndpoints
 
         group.MapGet("/articles/{id:guid}", async (Guid id, HttpContext context, AppDbContext db, CancellationToken cancellationToken) =>
         {
-            var article = await db.Articles.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.Status == "published", cancellationToken);
+            var article = await db.Articles.FirstOrDefaultAsync(x => x.Id == id && x.Status == "published", cancellationToken);
             if (article is null)
             {
                 return Results.NotFound();
@@ -95,6 +95,9 @@ public static class ContentEndpoints
                         cancellationToken);
                 }
             }
+
+            article.ViewCount += 1;
+            await db.SaveChangesAsync(cancellationToken);
 
             return Results.Ok(new
             {

@@ -32,12 +32,14 @@
         <view class="article-price">¥{{ Number(article.price).toFixed(0) }}</view>
       </view>
       <view v-if="searched&&!items.length" class="empty">换个关键词试试</view>
+      <view v-else-if="searched&&items.length" class="load-state">{{ hasMore ? '上拉加载更多' : '已经到底了' }}</view>
     </view>
   </view>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
+import { onReachBottom } from '@dcloudio/uni-app'
 import { Search } from 'lucide-vue-next'
 import { useAuthStore } from '../../stores/auth'
 import { go } from '../../utils/format'
@@ -46,17 +48,33 @@ const auth = useAuthStore()
 const keyword = ref('')
 const searched = ref(false)
 const items = ref([])
-const history = ref(['福彩3D', '快乐8', '杀号定胆', '连中'])
+const historyKey = 'quanyouliao-search-history'
+const history = ref([])
+const page = ref(1)
+const pageSize = 10
+const total = ref(0)
+const hasMore = ref(true)
+const loading = ref(false)
 
-async function submit() {
+async function submit(reset = true) {
   if (!keyword.value.trim()) return
+  if (loading.value || (!reset && !hasMore.value)) return
+  if (reset) { page.value = 1; items.value = []; hasMore.value = true }
   searched.value = true
+  loading.value = true
   try {
-    const data = await auth.client().content.articles({ keyword: keyword.value, page: 1, pageSize: 30 })
-    items.value = data.items || []
+    const term = keyword.value.trim()
+    history.value = [term, ...history.value.filter(item => item !== term)].slice(0, 8)
+    uni.setStorageSync(historyKey, JSON.stringify(history.value))
+    const data = await auth.client().content.articles({ keyword: term, page: page.value, pageSize })
+    const rows = data.items || []
+    items.value = reset ? rows : [...items.value, ...rows]
+    total.value = data.total || 0
+    hasMore.value = items.value.length < total.value
+    if (hasMore.value) page.value += 1
   } catch (error) {
     uni.showToast({ title: error.message, icon: 'none' })
-  }
+  } finally { loading.value = false }
 }
 
 function open(id) {
@@ -66,6 +84,10 @@ function open(id) {
 function back() {
   uni.navigateBack()
 }
+onMounted(() => {
+  try { history.value = JSON.parse(uni.getStorageSync(historyKey) || '[]') } catch { history.value = [] }
+})
+onReachBottom(() => submit(false))
 </script>
 
 <style scoped>
@@ -150,4 +172,5 @@ function back() {
 .article-summary { font-size: 23rpx; color: #9b7164; margin-top: 10rpx; }
 .article-meta { font-size: 21rpx; color: #b59685; margin-top: 16rpx; }
 .article-price { color: #c38422; font-size: 32rpx; font-weight: 900; }
+.load-state { text-align: center; padding: 20rpx 0 8rpx; color: #b59685; font-size: 22rpx; }
 </style>
